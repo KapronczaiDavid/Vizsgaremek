@@ -10,7 +10,7 @@ public class StrongPasswordValidator implements ConstraintValidator<StrongPasswo
     @Override
     public boolean isValid(String value, ConstraintValidatorContext context) {
         if (value == null) {
-            return true; // a null-t a @NotBlank kezeli
+            return true;
         }
         return value.length() >= 8
                 && value.getBytes(StandardCharsets.UTF_8).length <= 72;

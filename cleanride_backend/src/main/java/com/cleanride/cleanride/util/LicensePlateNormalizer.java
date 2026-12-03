@@ -17,7 +17,7 @@ public final class LicensePlateNormalizer {
     private LicensePlateNormalizer() {
     }
 
-    /** Returns the plate as LETTERS-DIGITS (e.g. AOOR-455). Null stays null. */
+
     public static String normalize(String raw) {
         if (raw == null) {
             return null;
@@ -31,11 +31,11 @@ public final class LicensePlateNormalizer {
         return m.group(1) + "-" + m.group(2);
     }
 
-    /** Returns null when the plate is valid, otherwise the error message. */
+
     public static String check(String raw) {
         Matcher m = STRUCTURE.matcher(clean(raw));
         if (!m.matches()) {
-            return "a rendszám betűkből, majd számokból álljon (pl. ABC-123, ZORAN-1)";
+            return "a rendszám betűkből, majd számokból álljon (pl. ABC-123, SAJAT-1)";
         }
         String letters = m.group(1);
         int l = letters.length();

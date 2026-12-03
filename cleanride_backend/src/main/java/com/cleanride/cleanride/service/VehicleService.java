@@ -50,7 +50,7 @@ public class VehicleService {
                 .toList();
     }
 
-    /** Customers may only read their own vehicles; admins may read any. Non-owners get a 404. */
+
     public VehicleResponse getVehicleForCaller(Integer id, AuthPrincipal caller) {
         Vehicle vehicle = findVehicle(id);
         if (!caller.isAdmin() && !vehicle.getUserId().equals(caller.id())) {
@@ -63,11 +63,7 @@ public class VehicleService {
         return toResponseDto(findVehicle(id));
     }
 
-    /**
-     * Only the owning customer may change a vehicle. Admin and customer ids live in different
-     * tables, so the role is checked together with the id. Anyone else gets a 404, which does
-     * not reveal whether the vehicle exists.
-     */
+
     private Vehicle findOwnedVehicle(Integer id, AuthPrincipal caller) {
         Vehicle vehicle = findVehicle(id);
         if (!caller.isCustomer() || !vehicle.getUserId().equals(caller.id())) {

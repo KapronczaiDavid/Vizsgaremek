@@ -8,7 +8,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** In-memory fixed-window request counter (single instance only). */
 @Service
 public class RequestRateLimiter {
 

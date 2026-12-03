@@ -123,11 +123,7 @@ public class EmailVerificationService {
         mailService.sendVerificationCode(user.getEmail(), user.getName(), code, codeTtlMinutes);
     }
 
-    /**
-     * HMAC-SHA256 with a server secret. A plain SHA-256 of a 6-digit code could be
-     * reversed in a second from a DB dump; with the secret it cannot.
-     * The user id is part of the input so equal codes do not give equal hashes.
-     */
+
     private String hash(Integer userId, String code) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

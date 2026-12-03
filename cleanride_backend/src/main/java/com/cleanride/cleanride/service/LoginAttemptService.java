@@ -8,10 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Simple in-memory brute-force protection for login endpoints.
- * Single-instance only; use a shared store (Redis, DB) if you run several instances.
- */
+
 @Service
 public class LoginAttemptService {
 

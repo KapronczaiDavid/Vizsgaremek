@@ -64,7 +64,7 @@ public class ServiceService {
         }
 
         serviceRepository.reactivateService(id);
-        return getServiceById(id);   // most már aktív, így megtalálja
+        return getServiceById(id);
     }
 
     public List<ServiceResponse> getAll() {

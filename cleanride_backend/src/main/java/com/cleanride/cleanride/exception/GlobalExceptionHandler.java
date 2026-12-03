@@ -23,7 +23,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    // @Valid hibák -> 400 mezőnkénti üzenetekkel
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException ex, HttpHeaders headers,
@@ -37,7 +36,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.badRequest().headers(headers).body(body);
     }
 
-    // Unique constraint (pl. két egyidejű regisztráció ugyanazzal az email címmel) -> 409
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
         log.warn("Adatbázis integritási hiba: {}", ex.getMostSpecificCause().getMessage());
@@ -47,7 +45,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         null));
     }
 
-    // Minden váratlan hiba -> 500, részletek nélkül a kliensnek
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex) {
         log.error("Váratlan hiba", ex);
@@ -55,8 +52,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(build(HttpStatus.INTERNAL_SERVER_ERROR, "Váratlan szerverhiba történt", null));
     }
 
-    // A base osztály többi hibáját (ResponseStatusException, rossz JSON, 405 stb.)
-    // ugyanebbe az ErrorResponse alakba csomagoljuk, a státuszkód változatlan marad.
+
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception ex, Object body, HttpHeaders headers,
@@ -66,12 +62,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 ? pd.getDetail()
                 : ex.getMessage();
 
-        ErrorResponse response = build(HttpStatus.valueOf(statusCode.value()), message, null);
+        com.cleanride.cleanride.exception.ErrorResponse response = build(HttpStatus.valueOf(statusCode.value()), message, null);
         return ResponseEntity.status(statusCode).headers(headers).body(response);
     }
 
-    private ErrorResponse build(HttpStatus status, String message, Map<String, String> fieldErrors) {
-        return new ErrorResponse(LocalDateTime.now(), status.value(), status.getReasonPhrase(),
+    private com.cleanride.cleanride.exception.ErrorResponse build(HttpStatus status, String message, Map<String, String> fieldErrors) {
+        return new com.cleanride.cleanride.exception.ErrorResponse(LocalDateTime.now(), status.value(), status.getReasonPhrase(),
                 message, fieldErrors);
     }
 }

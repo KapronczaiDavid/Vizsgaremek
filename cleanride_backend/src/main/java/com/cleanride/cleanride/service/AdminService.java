@@ -23,8 +23,7 @@ public class AdminService {
     private final AuthTokenService authTokenService;
     private final LoginAttemptService loginAttemptService;
 
-    // No @Transactional here: bcrypt is slow and must not hold a DB connection while it runs.
-    // The only write (saveSession) opens its own transaction.
+
     public AdminResponse login(LoginRequest request, String clientIp) {
         String attemptKey = "admin|" + clientIp + "|" + request.getEmail().toLowerCase(Locale.ROOT);
         loginAttemptService.checkAllowed(attemptKey);
