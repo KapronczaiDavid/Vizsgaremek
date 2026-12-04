@@ -41,6 +41,11 @@ public class AuthTokenService {
         authTokenRepository.revokeSession(hash(token), LocalDateTime.now(ZoneOffset.UTC));
     }
 
+    @Transactional
+    public void revokeWorkerSessions(Integer workerId) {
+        authTokenRepository.revokeWorkerSessions(workerId, LocalDateTime.now(ZoneOffset.UTC));
+    }
+
     private String hash(String token) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

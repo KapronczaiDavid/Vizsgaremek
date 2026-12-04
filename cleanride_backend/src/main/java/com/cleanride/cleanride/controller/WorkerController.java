@@ -1,6 +1,7 @@
 package com.cleanride.cleanride.controller;
 
 import com.cleanride.cleanride.dto.request.CreateWorkerRequest;
+import com.cleanride.cleanride.dto.request.ResetWorkerPasswordRequest;
 import com.cleanride.cleanride.dto.request.UpdateWorkerRequest;
 import com.cleanride.cleanride.dto.response.WorkerResponse;
 import com.cleanride.cleanride.service.WorkerService;
@@ -38,6 +39,13 @@ public class WorkerController {
     public WorkerResponse update(@PathVariable Integer id,
                                  @Valid @RequestBody UpdateWorkerRequest request) {
         return workerService.updateWorker(id, request);
+    }
+
+    @PutMapping("/{id}/password")
+    public ResponseEntity<Void> resetPassword(@PathVariable Integer id,
+                                              @Valid @RequestBody ResetWorkerPasswordRequest request) {
+        workerService.resetPassword(id, request);
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}")

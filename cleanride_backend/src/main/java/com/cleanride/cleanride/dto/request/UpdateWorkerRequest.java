@@ -1,6 +1,5 @@
 package com.cleanride.cleanride.dto.request;
 
-import com.cleanride.cleanride.validation.StrongPassword;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,9 +30,6 @@ public class UpdateWorkerRequest {
     @Email(message = "Az email nem érvényes")
     @Size(max = 100, message = "az email cím legfeljebb 100 karakter lehet")
     private String email;
-
-    @StrongPassword
-    private String password;
 
     @NotNull(message = "a műszak kezdete kötelező")
     private LocalTime workStart;

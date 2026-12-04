@@ -12,6 +12,6 @@ public class WorkerResponse {
     private String lastName;
     private String phone;
     private String email;
-    private String workStart;//hh:mm
-    private String workEnd;//hh:mm
+    private String workStart; /**HH:mm */
+    private String workEnd; /**HH:mm */
 }

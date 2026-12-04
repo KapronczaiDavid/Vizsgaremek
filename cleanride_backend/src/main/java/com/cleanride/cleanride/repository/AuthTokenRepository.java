@@ -105,4 +105,14 @@ public class AuthTokenRepository {
         query.setParameter(1, cutoff);
         query.execute();
     }
+
+    public void revokeWorkerSessions(Integer workerId, LocalDateTime now) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("revoke_worker_sessions");
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(2, LocalDateTime.class, ParameterMode.IN);
+        query.setParameter(1, workerId);
+        query.setParameter(2, now);
+        query.execute();
+    }
 }
