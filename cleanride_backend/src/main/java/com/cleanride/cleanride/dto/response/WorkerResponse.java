@@ -14,4 +14,5 @@ public class WorkerResponse {
     private String email;
     private String workStart; /**HH:mm */
     private String workEnd; /**HH:mm */
+    private String token;
 }

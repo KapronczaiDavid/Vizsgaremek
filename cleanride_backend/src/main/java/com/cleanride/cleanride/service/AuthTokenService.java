@@ -27,6 +27,15 @@ public class AuthTokenService {
                 ZoneOffset.UTC);
         authTokenRepository.createToken(userId, adminId, hash(token), expiresAt);
     }
+
+    @Transactional
+    public void saveWorkerSession(String token, Integer workerId) {
+        LocalDateTime expiresAt = LocalDateTime.ofInstant(
+                jwtService.parse(token).getExpiration().toInstant(),
+                ZoneOffset.UTC);
+        authTokenRepository.createWorkerToken(workerId, hash(token), expiresAt);
+    }
+
     public boolean isActive(String token) {
         return authTokenRepository.existsValidForLogin(hash(token), LocalDateTime.now(ZoneOffset.UTC));
     }

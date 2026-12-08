@@ -35,6 +35,19 @@ public class AuthTokenRepository {
 
         query.execute();
     }
+
+    public void createWorkerToken(Integer workerId, String tokenHash, LocalDateTime expiresAt) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("create_worker_session");
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(3, LocalDateTime.class, ParameterMode.IN);
+        query.setParameter(1, workerId);
+        query.setParameter(2, tokenHash);
+        query.setParameter(3, expiresAt);
+        query.execute();
+    }
+
     public boolean consumeAttempt(Integer tokenId, int maxAttempts) {
         StoredProcedureQuery query =
                 entityManager.createStoredProcedureQuery("consume_token_attempt");

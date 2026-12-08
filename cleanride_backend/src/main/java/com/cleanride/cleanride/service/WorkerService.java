@@ -1,12 +1,15 @@
 package com.cleanride.cleanride.service;
 
 import com.cleanride.cleanride.dto.request.CreateWorkerRequest;
+import com.cleanride.cleanride.dto.request.LoginRequest;
 import com.cleanride.cleanride.dto.request.ResetWorkerPasswordRequest;
 import com.cleanride.cleanride.dto.request.UpdateWorkerRequest;
 import com.cleanride.cleanride.dto.response.WorkerResponse;
+import com.cleanride.cleanride.entity.Users;
 import com.cleanride.cleanride.entity.Worker;
 import com.cleanride.cleanride.repository.AdminRepository;
 import com.cleanride.cleanride.repository.WorkerRepository;
+import com.cleanride.cleanride.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,14 +17,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
 public class WorkerService {
 
+    private final LoginAttemptService loginAttemptService;
     private static final LocalTime OPENING = LocalTime.of(9, 0);
     private static final LocalTime CLOSING = LocalTime.of(20, 0);
     private static final int SLOT_MINUTES = 30;
@@ -29,6 +35,7 @@ public class WorkerService {
 
     private final WorkerRepository workerRepository;
     private final AdminRepository adminRepository;
+    private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final AuthTokenService authTokenService;
 
@@ -50,17 +57,17 @@ public class WorkerService {
                 request.getWorkStart(),
                 request.getWorkEnd());
 
-        return toResponse(saved);
+        return toResponseDto(saved);
     }
 
     public List<WorkerResponse> getAll() {
         return workerRepository.getAllWorkers().stream()
-                .map(this::toResponse)
+                .map(this::toResponseDto)
                 .toList();
     }
 
     public WorkerResponse getById(Integer id) {
-        return toResponse(findActiveWorker(id));
+        return toResponseDto(findActiveWorker(id));
     }
 
     @Transactional
@@ -85,10 +92,7 @@ public class WorkerService {
                 request.getWorkStart(),
                 request.getWorkEnd());
 
-        // TODO (appointments): if the work window changed, future appointments of this worker that no longer
-        // fit must be moved to other workers or cancelled by the admin (rules W4 and W5).
-
-        return toResponse(findActiveWorker(id));
+        return toResponseDto(findActiveWorker(id));
     }
 
     /**Minden admin only nagyrészt*/
@@ -104,6 +108,7 @@ public class WorkerService {
     public void deleteWorker(Integer id) {
         findActiveWorker(id);
         workerRepository.deleteWorker(id);
+        authTokenService.revokeWorkerSessions(id);
     }
 
     private Worker findActiveWorker(Integer id) {
@@ -112,7 +117,6 @@ public class WorkerService {
     }
 
     private void assertEmailFree(String email) {
-        // staff log in with their e-mail, so it must be unique across workers AND admins
         if (workerRepository.existsByEmail(email) || adminRepository.getAdminByEmail(email).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ez az email cím már foglalt");
         }
@@ -139,11 +143,30 @@ public class WorkerService {
         }
     }
 
+    public WorkerResponse login(LoginRequest request, String clientIp) {
+        String attemptKey = "worker|" + clientIp + "|" + request.getEmail().toLowerCase(Locale.ROOT);
+        loginAttemptService.checkAllowed(attemptKey);
+
+        Worker worker = workerRepository.getWorkerByEmail(request.getEmail()).orElse(null);
+        if (worker == null || !passwordEncoder.matches(request.getPassword(), worker.getPasswordHash())) {
+            loginAttemptService.recordFailure(attemptKey);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Hibás email vagy jelszó");
+        }
+        loginAttemptService.reset(attemptKey);
+        String token = jwtService.generateToken(worker.getId(), "WORKER");
+        authTokenService.saveWorkerSession(token, worker.getId());
+        return toResponseDto(worker, token);
+    }
+
     private boolean onSlotGrid(LocalTime time) {
         return time.getSecond() == 0 && time.getNano() == 0 && time.getMinute() % SLOT_MINUTES == 0;
     }
 
-    private WorkerResponse toResponse(Worker worker) {
+    private WorkerResponse toResponseDto(Worker worker) {
+        return toResponseDto(worker, null);
+    }
+
+    private WorkerResponse toResponseDto(Worker worker, String token) {
         return WorkerResponse.builder()
                 .id(worker.getId())
                 .firstName(worker.getFirstName())
@@ -152,6 +175,7 @@ public class WorkerService {
                 .email(worker.getEmail())
                 .workStart(worker.getWorkStart().format(HH_MM))
                 .workEnd(worker.getWorkEnd().format(HH_MM))
+                .token(token)
                 .build();
     }
 }

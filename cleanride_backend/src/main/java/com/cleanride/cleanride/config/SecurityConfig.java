@@ -50,6 +50,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/users/reset-password").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/users").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/admins/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/workers/login").permitAll()
                         // services: inactive list is admin-only, the rest is public
                         .requestMatchers(HttpMethod.GET, "/api/services/all").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/services", "/api/services/*").permitAll()

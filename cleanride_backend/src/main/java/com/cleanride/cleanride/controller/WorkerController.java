@@ -1,10 +1,12 @@
 package com.cleanride.cleanride.controller;
 
 import com.cleanride.cleanride.dto.request.CreateWorkerRequest;
+import com.cleanride.cleanride.dto.request.LoginRequest;
 import com.cleanride.cleanride.dto.request.ResetWorkerPasswordRequest;
 import com.cleanride.cleanride.dto.request.UpdateWorkerRequest;
 import com.cleanride.cleanride.dto.response.WorkerResponse;
 import com.cleanride.cleanride.service.WorkerService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,8 +22,13 @@ public class WorkerController {
 
     private final WorkerService workerService;
 
+    @PostMapping("/login")
+    public WorkerResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        return workerService.login(request, http.getRemoteAddr());
+    }
+
     @PostMapping
-    public ResponseEntity<WorkerResponse> create(@Valid @RequestBody CreateWorkerRequest request) {
+    public ResponseEntity<WorkerResponse> createWorker(@Valid @RequestBody CreateWorkerRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(workerService.createWorker(request));
     }
 
@@ -36,8 +43,8 @@ public class WorkerController {
     }
 
     @PutMapping("/{id}")
-    public WorkerResponse update(@PathVariable Integer id,
-                                 @Valid @RequestBody UpdateWorkerRequest request) {
+    public WorkerResponse updateWorker(@PathVariable Integer id,
+                                       @Valid @RequestBody UpdateWorkerRequest request) {
         return workerService.updateWorker(id, request);
     }
 
@@ -49,7 +56,7 @@ public class WorkerController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Integer id) {
+    public ResponseEntity<Void> deleteWorker(@PathVariable Integer id) {
         workerService.deleteWorker(id);
         return ResponseEntity.noContent().build();
     }

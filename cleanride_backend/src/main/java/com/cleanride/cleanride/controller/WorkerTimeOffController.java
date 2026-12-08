@@ -20,7 +20,7 @@ public class WorkerTimeOffController {
     private final WorkerTimeOffService timeOffService;
 
     @PostMapping
-    public ResponseEntity<TimeOffResponse> create(@PathVariable Integer workerId,
+    public ResponseEntity<TimeOffResponse> createTimeOff(@PathVariable Integer workerId,
                                                   @Valid @RequestBody CreateTimeOffRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(timeOffService.createTimeOff(workerId, request));
@@ -33,7 +33,7 @@ public class WorkerTimeOffController {
 
     /** "a munkatárs visszajött": lezáródik a nyitott szabadság */
     @PutMapping("/{timeOffId}/end")
-    public TimeOffResponse end(@PathVariable Integer workerId,
+    public TimeOffResponse endTimeOff(@PathVariable Integer workerId,
                                @PathVariable Integer timeOffId) {
         return timeOffService.endTimeOff(workerId, timeOffId);
     }

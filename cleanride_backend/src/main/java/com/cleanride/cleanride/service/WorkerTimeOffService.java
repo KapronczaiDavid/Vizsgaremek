@@ -43,13 +43,13 @@ public class WorkerTimeOffService {
 
         String reason = request.getReason() == null ? null : request.getReason().trim();
         WorkerTimeOff saved = timeOffRepository.createTimeOff(workerId, start, end, reason);
-        return toResponse(saved);
+        return toResponseDto(saved);
     }
 
     public List<TimeOffResponse> getByWorker(Integer workerId) {
         assertWorkerExists(workerId);
         return timeOffRepository.getTimeOffByWorker(workerId).stream()
-                .map(this::toResponse)
+                .map(this::toResponseDto)
                 .toList();
     }
 
@@ -78,7 +78,7 @@ public class WorkerTimeOffService {
         }
 
         return timeOffRepository.getTimeOffById(timeOffId)
-                .map(this::toResponse)
+                .map(this::toResponseDto)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Szabadság nem található"));
     }
@@ -89,7 +89,7 @@ public class WorkerTimeOffService {
                         "Munkatárs nem található"));
     }
 
-    private TimeOffResponse toResponse(WorkerTimeOff t) {
+    private TimeOffResponse toResponseDto(WorkerTimeOff t) {
         return TimeOffResponse.builder()
                 .id(t.getId())
                 .workerId(t.getWorkerId())

@@ -35,7 +35,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             try {
                 Claims claims = jwtService.parse(token);
                 String role = claims.get("role", String.class);
-                boolean knownRole = "ADMIN".equals(role) || "CUSTOMER".equals(role);
+                boolean knownRole = "ADMIN".equals(role) || "CUSTOMER".equals(role)
+                        || "WORKER".equals(role);
 
                 if (knownRole && authTokenService.isActive(token)) {
                     AuthPrincipal principal = new AuthPrincipal(Integer.valueOf(claims.getSubject()), role);
