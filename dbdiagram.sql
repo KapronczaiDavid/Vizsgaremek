@@ -1,37 +1,28 @@
-Table users {
-  id int [pk, increment]
-  loyalty_level_id int [ref: > loyalty_levels.id]
-  name varchar(50) [not null]
-  email varchar(100) [not null, unique]
-  email_verified tinyint [default: 0]
-  phone varchar(20) [not null, unique]
-  password varchar(255) [not null]
-  xp_points int [not null, default: 0]
-  created_at datetime [not null, default: `now()`]
-  updated_at datetime
-  deleted_at datetime
-  is_deleted tinyint(1) [not null, default: 0]
-}
-
 Table admins {
   id int [pk, increment]
   name varchar(50) [not null]
   email varchar(100) [not null, unique]
+  phone varchar(20) [not null, unique]
   password varchar(255) [not null]
-  created_at datetime [not null, default: `now()`]
-  updated_at datetime
+  is_deleted tinyint [not null, default: 0]
   deleted_at datetime
-  is_deleted tinyint(1) [not null, default: 0]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime
 }
 
-Table user_tokens {
+Table users {
   id int [pk, increment]
-  user_id int [not null, ref: > users.id]
-  type "enum('password_reset','email_verification')" [not null]
-  token_hash varchar(255) [not null, unique]
-  expires_at datetime [not null]
-  used_at datetime
-  created_at datetime [not null, default: `now()`]
+  name varchar(50) [not null]
+  email varchar(100) [not null, unique]
+  email_verified tinyint [not null, default: 0]
+  phone varchar(20) [not null, unique]
+  password varchar(255) [not null]
+  xp_points int [not null, default: 0]
+  loyalty_level "enum('BRONZE','SILVER','GOLD','PLATINUM','DIAMOND')" [not null, default: 'BRONZE']
+  is_deleted tinyint [not null, default: 0]
+  deleted_at datetime
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime
 }
 
 Table workers {
@@ -39,102 +30,204 @@ Table workers {
   first_name varchar(50) [not null]
   last_name varchar(50) [not null]
   phone varchar(20) [not null, unique]
-  email varchar(100) [unique]
+  email varchar(100) [not null, unique]
   password varchar(255) [not null]
-  position varchar(50)
-  active boolean [not null, default: true]
-  created_at datetime [not null, default: `now()`]
-  updated_at datetime
+  work_start time [not null, default: '09:00:00']
+  work_end time [not null, default: '16:00:00']
+  is_deleted tinyint [not null, default: 0]
   deleted_at datetime
-  is_deleted tinyint(1) [not null, default: 0]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime
 }
 
 Table vehicles {
   id int [pk, increment]
-  user_id int [not null, ref: > users.id]
+  user_id int [not null]
   brand "enum('alfa_romeo','audi','bmw','chevrolet','citroen','cupra','dacia','ducati','fiat','ford','harley_davidson','honda','hyundai','iveco','jaguar','jeep','kawasaki','kia','land_rover','lexus','man','mazda','mercedes_benz','mini','mitsubishi','nissan','opel','peugeot','porsche','renault','scania','seat','skoda','smart','subaru','suzuki','tesla','toyota','volkswagen','volvo','yamaha','other')"
   license_plate varchar(20)
-  vehicle_type "enum('sedan','suv','truck','van','motorcycle','other')"
-  created_at datetime [not null, default: `now()`]
-  updated_at datetime
+  vehicle_type "enum('sedan','suv','truck','van','other')"
+  is_deleted tinyint [not null, default: 0]
   deleted_at datetime
-  is_deleted tinyint(1) [not null, default: 0]
-}
-
-Table appointments {
-  id int [pk, increment]
-  user_id int [not null, ref: > users.id]
-  vehicle_id int [not null, ref: > vehicles.id]
-  worker_id int [ref: > workers.id]
-  discount_category "enum('exterior_wash','interior_detailing','polishing','ceramic_coating','full_detailing')"
-  appointment_date date [not null]
-  appointment_time time [not null]
-  status "enum('pending','confirmed','in_progress','completed','cancelled','no_show')" [not null, default: 'pending']
-  notes text
-  total_price decimal(10,0)
-  created_at datetime [not null, default: `now()`]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime
-}
+  active_license_plate varchar(20) [unique]
 
-Table appointment_services {
-  id int [pk, increment]
-  appointment_id int [not null, ref: > appointments.id]
-  service_id int [not null, ref: > services.id]
-  quantity int [not null, default: 1]
-  price decimal(10,0) [not null]
+  indexes {
+    (id, user_id) [unique, name: 'uq_vehicles_id_user']
+    user_id [name: 'idx_vehicles_user']
+  }
 }
 
 Table services {
   id int [pk, increment]
-  category "enum('exterior_wash','interior_detailing','polishing','ceramic_coating','full_detailing')" [not null]
   name varchar(100) [not null]
   description text
-  price decimal(10,0)
-  duration_minutes int
-  active boolean [not null, default: true]
-  created_at datetime [not null, default: `now()`]
+  price int [not null]
+  duration_minutes int [not null]
+  active tinyint [not null, default: 1]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime
 }
 
-Table loyalty_levels {
+Table coupons {
   id int [pk, increment]
-  name varchar(20) [not null, unique]
-  min_xp int [not null, unique]
-  exterior_wash_flat decimal(10,0) [not null, default: 0]
-  interior_detailing_percent decimal(5,2) [not null, default: 0.00]
-  polishing_flat decimal(10,0) [not null, default: 0]
-  ceramic_coating_percent decimal(5,2) [not null, default: 0.00]
-  full_detailing_percent decimal(5,2) [not null, default: 0.00]
+  code varchar(30) [not null, unique]
+  description text
+  discount_type "enum('percent','flat')" [not null]
+  discount_value int [not null]
+  loyalty_level "enum('bronze','silver','gold','platinum','diamond')" [not null]
+  valid_from date
+  valid_until date
+  active tinyint [not null, default: 1]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime
+}
+
+Table appointments {
+  id int [pk, increment]
+  user_id int [not null]
+  vehicle_id int [not null]
+  worker_id int [not null]
+  appointment_date date [not null]
+  appointment_time time [not null]
+  end_time time [not null]
+  status "enum('pending','confirmed','in_progress','completed','cancelled','no_show')" [not null, default: 'confirmed']
+  cancelled_at datetime
+  notes text
+  total_price int [not null]
+  price_percent int [not null, default: 100]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at datetime
+
+  indexes {
+    (id, worker_id, vehicle_id) [unique, name: 'uq_appointments_id_worker_vehicle']
+    (appointment_date, status) [name: 'idx_appointments_date_status']
+    user_id [name: 'idx_appointments_user']
+    vehicle_id [name: 'idx_appointments_vehicle']
+    (worker_id, appointment_date) [name: 'idx_appointments_worker_date']
+  }
+}
+
+Table appointment_services {
+  id int [pk, increment]
+  appointment_id int [not null]
+  service_id int [not null]
+  price int [not null]
+
+  indexes {
+    (appointment_id, service_id) [unique, name: 'uq_appt_services']
+    service_id [name: 'idx_appt_services_service']
+  }
+}
+
+Table appointment_slots {
+  appointment_id int [not null]
+  worker_id int [not null]
+  vehicle_id int [not null]
+  slot_date date [not null]
+  slot_start time [not null]
+
+  indexes {
+    (appointment_id, slot_date, slot_start) [pk]
+    (worker_id, slot_date, slot_start) [unique, name: 'uq_slots_worker']
+    (vehicle_id, slot_date, slot_start) [unique, name: 'uq_slots_vehicle']
+  }
+}
+
+Table auth_tokens {
+  id int [pk, increment]
+  user_id int
+  admin_id int
+  worker_id int
+  type "enum('emailVerification','passwordReset','session')" [not null]
+  token_hash varchar(255) [not null, unique]
+  expires_at datetime [not null]
+  used_at datetime
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+  attempts int [not null, default: 0]
+
+  indexes {
+    (user_id, type) [name: 'idx_user_tokens_user_type']
+    (admin_id, type) [name: 'idx_user_tokens_admin_type']
+    (worker_id, type) [name: 'idx_user_tokens_worker_type']
+  }
 }
 
 Table payments {
   id int [pk, increment]
-  appointment_id int [not null, unique, ref: > appointments.id]
-  amount decimal(10,0)
-  discount_amount decimal(10,0) [not null, default: 0]
-  payment_status "enum('unpaid','paid','refunded')" [not null, default: 'unpaid']
+  appointment_id int [not null, unique]
+  coupon_id int
+  amount int [not null]
+  discount_amount int [not null, default: 0]
+  payment_method "enum('cash')" [not null, default: 'cash']
+  payment_status "enum('unpaid','paid')" [not null, default: 'unpaid']
   payment_date datetime
-  collected_by_worker_id int [ref: > workers.id]
-  refund_amount decimal(10,0)
-  refund_reason text
-  created_at datetime [not null, default: `now()`]
+  collected_by_worker_id int
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
   updated_at datetime
+
+  indexes {
+    coupon_id [name: 'idx_payments_coupon']
+    collected_by_worker_id [name: 'idx_payments_worker']
+  }
 }
 
 Table reviews {
   id int [pk, increment]
-  user_id int [not null, ref: > users.id]
-  appointment_id int [not null, unique, ref: > appointments.id]
-  rating int [not null]
+  appointment_id int [not null, unique]
+  rating tinyint [not null]
   comment text
-  created_at datetime [not null, default: `now()`]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
 }
 
 Table xp_transactions {
   id int [pk, increment]
-  user_id int [not null, ref: > users.id]
-  appointment_id int [unique, ref: > appointments.id]
+  appointment_id int [not null, unique]
   xp_earned int [not null]
   description text
-  created_at datetime [not null, default: `now()`]
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
 }
+
+Table closed_days {
+  closed_date date [pk]
+  reason varchar(100)
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+}
+
+Table worker_time_off {
+  id int [pk, increment]
+  worker_id int [not null]
+  start_date date [not null]
+  end_date date
+  reason text
+  created_at datetime [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (worker_id, start_date, end_date) [name: 'idx_time_off_worker_dates']
+  }
+}
+
+Ref fk_vehicles_user: vehicles.user_id > users.id [delete: cascade, update: cascade]
+
+Ref fk_appointments_user: appointments.user_id > users.id
+Ref fk_appointments_vehicle: appointments.vehicle_id > vehicles.id
+Ref fk_appointments_worker: appointments.worker_id > workers.id
+
+Ref fk_appt_services_appointment: appointment_services.appointment_id > appointments.id
+Ref fk_appt_services_service: appointment_services.service_id > services.id
+
+Ref fk_slots_appointment: appointment_slots.(appointment_id, worker_id, vehicle_id) > appointments.(id, worker_id, vehicle_id)
+Ref fk_slots_vehicle: appointment_slots.vehicle_id > vehicles.id
+Ref fk_slots_worker: appointment_slots.worker_id > workers.id
+
+Ref fk_user_tokens_user: auth_tokens.user_id > users.id
+Ref fk_user_tokens_admin: auth_tokens.admin_id > admins.id
+Ref fk_user_tokens_worker: auth_tokens.worker_id > workers.id
+
+Ref fk_payments_appointment: payments.appointment_id - appointments.id
+Ref fk_payments_coupon: payments.coupon_id > coupons.id
+Ref fk_payments_worker: payments.collected_by_worker_id > workers.id
+
+Ref fk_reviews_appointment: reviews.appointment_id - appointments.id
+Ref fk_xp_appointment: xp_transactions.appointment_id - appointments.id
+Ref fk_time_off_worker: worker_time_off.worker_id > workers.id
