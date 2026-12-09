@@ -4,6 +4,8 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import com.cleanride.cleanride.validation.ValidWorkWindow;
+import com.cleanride.cleanride.validation.WorkWindow;
 import lombok.*;
 
 import java.time.LocalTime;
@@ -12,7 +14,8 @@ import java.time.LocalTime;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-public class UpdateWorkerRequest {
+@ValidWorkWindow
+public class UpdateWorkerRequest implements WorkWindow {
 
     @NotBlank(message = "a keresztnév megadása kötelező")
     @Size(max = 50, message = "a keresztnév legfeljebb 50 karakter lehet")

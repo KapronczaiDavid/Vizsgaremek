@@ -5,7 +5,6 @@ import com.cleanride.cleanride.dto.request.LoginRequest;
 import com.cleanride.cleanride.dto.request.ResetWorkerPasswordRequest;
 import com.cleanride.cleanride.dto.request.UpdateWorkerRequest;
 import com.cleanride.cleanride.dto.response.WorkerResponse;
-import com.cleanride.cleanride.entity.Users;
 import com.cleanride.cleanride.entity.Worker;
 import com.cleanride.cleanride.repository.AdminRepository;
 import com.cleanride.cleanride.repository.WorkerRepository;
@@ -18,7 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -28,9 +26,6 @@ import java.util.Locale;
 public class WorkerService {
 
     private final LoginAttemptService loginAttemptService;
-    private static final LocalTime OPENING = LocalTime.of(9, 0);
-    private static final LocalTime CLOSING = LocalTime.of(20, 0);
-    private static final int SLOT_MINUTES = 30;
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     private final WorkerRepository workerRepository;
@@ -41,8 +36,6 @@ public class WorkerService {
 
     @Transactional
     public WorkerResponse createWorker(CreateWorkerRequest request) {
-        validateWorkWindow(request.getWorkStart(), request.getWorkEnd());
-
         String email = request.getEmail().trim();
         String phone = request.getPhone().trim();
         assertEmailFree(email);
@@ -73,8 +66,6 @@ public class WorkerService {
     @Transactional
     public WorkerResponse updateWorker(Integer id, UpdateWorkerRequest request) {
         Worker worker = findActiveWorker(id);
-        validateWorkWindow(request.getWorkStart(), request.getWorkEnd());
-
         String email = request.getEmail().trim();
         String phone = request.getPhone().trim();
         if (!worker.getEmail().equalsIgnoreCase(email)) {
@@ -128,21 +119,6 @@ public class WorkerService {
         }
     }
 
-    private void validateWorkWindow(LocalTime start, LocalTime end) {
-        if (!start.isBefore(end)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A műszak kezdete a végénél korábbi legyen");
-        }
-        if (start.isBefore(OPENING) || end.isAfter(CLOSING)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A műszaknak a nyitvatartáson belül kell lennie (09:00-20:00)");
-        }
-        if (!onSlotGrid(start) || !onSlotGrid(end)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "A műszak kezdete és vége 30 perces egységre essen");
-        }
-    }
-
     public WorkerResponse login(LoginRequest request, String clientIp) {
         String attemptKey = "worker|" + clientIp + "|" + request.getEmail().toLowerCase(Locale.ROOT);
         loginAttemptService.checkAllowed(attemptKey);
@@ -156,10 +132,6 @@ public class WorkerService {
         String token = jwtService.generateToken(worker.getId(), "WORKER");
         authTokenService.saveWorkerSession(token, worker.getId());
         return toResponseDto(worker, token);
-    }
-
-    private boolean onSlotGrid(LocalTime time) {
-        return time.getSecond() == 0 && time.getNano() == 0 && time.getMinute() % SLOT_MINUTES == 0;
     }
 
     private WorkerResponse toResponseDto(Worker worker) {
