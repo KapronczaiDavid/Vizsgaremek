@@ -1,5 +1,9 @@
 package com.cleanride.cleanride.repository;
 
+import com.cleanride.cleanride.entity.Appointments;
+import com.cleanride.cleanride.entity.Vehicle;
+import com.cleanride.cleanride.entity.enums.VehicleBrand;
+import com.cleanride.cleanride.entity.enums.VehicleType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.ParameterMode;
 import jakarta.persistence.PersistenceContext;
@@ -8,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Time;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +35,31 @@ public class AppointmentRepository {
 
         List<?> result = query.getResultList();
         return !result.isEmpty();
+    }
+    public Appointments createAppointment(Integer userId, Integer vehicleId,
+                                          Integer workerId, LocalDateTime start, LocalDateTime end,
+    String notes, Integer totalPrice) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("create_appointment", Appointments.class);
+
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(2, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(3, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(4, LocalDateTime.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(5, LocalDateTime.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(6, String.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(7, Integer.class, ParameterMode.IN);
+
+        query.setParameter(1, userId);
+        query.setParameter(2, vehicleId);
+        query.setParameter(3, workerId);
+        query.setParameter(4, start);
+        query.setParameter(5, end);
+        query.setParameter(6, notes);
+        query.setParameter(7, totalPrice);
+
+        List<Appointments> result = query.getResultList();
+        return result.getFirst();
     }
 
     /** Munkatárs id -> a foglalt időpontjai az adott napon */
