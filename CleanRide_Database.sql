@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Gép: localhost:3306
--- Létrehozás ideje: 2026. Dec 08. 11:53
+-- Létrehozás ideje: 2026. Dec 09. 11:29
 -- Kiszolgáló verziója: 5.7.24
 -- PHP verzió: 8.3.1
 
@@ -34,6 +34,14 @@ DROP PROCEDURE IF EXISTS `consume_token_attempt`$$
 CREATE DEFINER=`root`@`localhost` PROCEDURE `consume_token_attempt` (IN `idIn` INT, IN `maxIn` INT)   BEGIN
   UPDATE auth_tokens SET attempts = attempts + 1 WHERE id = idIn AND attempts < maxIn;
   SELECT ROW_COUNT();
+END$$
+
+DROP PROCEDURE IF EXISTS `create_appointment`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_appointment` (IN `userIdIn` INT(11), IN `vehicleIdIn` INT(11), IN `workerIdIn` INT(11), IN `dateTimeIn` DATETIME, IN `endDateTimeIn` DATETIME, IN `notesIn` TEXT, IN `totalPriceIn` INT)   BEGIN
+  INSERT INTO appointments (user_id, vehicle_id, worker_id, appointment_datetime, end_datetime, notes, total_price)
+  VALUES (userIdIn, vehicleIdIn, workerIdIn, datetimeIn, endDateTimeIn, notesIn, totalPriceIn);
+
+  SELECT LAST_INSERT_ID() AS id;
 END$$
 
 DROP PROCEDURE IF EXISTS `create_auth_token`$$
@@ -302,6 +310,9 @@ CREATE DEFINER=`root`@`localhost` PROCEDURE `get_service_by_id_all` (IN `idIN` I
 FROM services
 WHERE  id = idIn$$
 
+DROP PROCEDURE IF EXISTS `get_shop_hours`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_shop_hours` ()   SELECT opening_time, closing_time FROM shop_hours WHERE id = 1$$
+
 DROP PROCEDURE IF EXISTS `get_time_off_by_id`$$
 CREATE DEFINER=`root`@`localhost` PROCEDURE `get_time_off_by_id` (IN `idIn` INT(11))   SELECT id, worker_id, start_date, end_date, reason, created_at
 FROM worker_time_off
@@ -415,6 +426,9 @@ CREATE DEFINER=`root`@`localhost` PROCEDURE `update_service` (IN `idIn` INT, IN 
   WHERE id = idIn AND active = TRUE;
 END$$
 
+DROP PROCEDURE IF EXISTS `update_shop_hours`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_shop_hours` (IN `openingIn` TIME, IN `closingIn` TIME)   UPDATE shop_hours SET opening_time = openingIn, closing_time = closingIn WHERE id = 1$$
+
 DROP PROCEDURE IF EXISTS `update_user`$$
 CREATE DEFINER=`root`@`localhost` PROCEDURE `update_user` (IN `idIn` INT(11), IN `nameIn` VARCHAR(50), IN `emailIn` VARCHAR(100), IN `phoneIn` VARCHAR(20))   UPDATE users
 SET name = nameIn,
@@ -469,13 +483,6 @@ CREATE TABLE `admins` (
   `updated_at` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
---
--- A tábla adatainak kiíratása `admins`
---
-
-INSERT INTO `admins` (`id`, `name`, `email`, `phone`, `password`, `is_deleted`, `deleted_at`, `created_at`, `updated_at`) VALUES
-(1, 'zoran', 'admin@clearide.hu', '06203445342', '$2a$10$XTxZmtYYMWtjjDPRu.H9Tuc0hjiO8ZDAQW5e/dQfjs2Ng/iyHM3ZG', 0, NULL, '2026-12-04 11:05:56', NULL);
-
 -- --------------------------------------------------------
 
 --
@@ -488,16 +495,15 @@ CREATE TABLE `appointments` (
   `user_id` int(11) NOT NULL,
   `vehicle_id` int(11) NOT NULL,
   `worker_id` int(11) NOT NULL,
-  `appointment_date` date NOT NULL,
-  `appointment_time` time NOT NULL,
-  `end_time` time NOT NULL,
+  `appointment_datetime` datetime NOT NULL,
+  `end_datetime` datetime NOT NULL,
   `status` enum('pending','confirmed','in_progress','completed','cancelled','no_show') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'confirmed',
   `cancelled_at` datetime DEFAULT NULL,
   `notes` text COLLATE utf8mb4_unicode_ci,
   `total_price` int(11) NOT NULL,
   `price_percent` int(11) NOT NULL DEFAULT '100',
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP
+  `updated_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -548,17 +554,6 @@ CREATE TABLE `auth_tokens` (
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `attempts` int(11) NOT NULL DEFAULT '0'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- A tábla adatainak kiíratása `auth_tokens`
---
-
-INSERT INTO `auth_tokens` (`id`, `user_id`, `admin_id`, `worker_id`, `type`, `token_hash`, `expires_at`, `used_at`, `created_at`, `attempts`) VALUES
-(1, NULL, 1, NULL, 'session', '1763c610da899086f1de12ed9404f779b617f8774dd6fce79ca1b0d9ac7862cd', '2026-12-05 09:07:59', NULL, '2026-12-04 11:08:00', 0),
-(2, NULL, 1, NULL, 'session', 'a558d2d2131dd20f80baf88b642e6a336da952fed90e7dc7b9ca27c412fd61d3', '2026-12-05 10:54:08', NULL, '2026-12-04 12:54:08', 0),
-(3, NULL, 1, NULL, 'session', 'fdc008c250503cf5b6b6c27f57341cede7af09132731bda4ffd02ce8fc4cba9e', '2026-12-09 08:55:49', NULL, '2026-12-08 10:55:50', 0),
-(4, NULL, 1, NULL, 'session', '95fcd0428309a501404734bf94d57d63dff56d69cdac006c7ac2b1ad9ecb5faf', '2026-12-09 08:56:12', NULL, '2026-12-08 10:56:12', 0),
-(5, NULL, NULL, 3, 'session', 'a5f4fb5f02bc50c1424070ff3ca5da39711fbc709b296fa696a7d1097e699a33', '2026-12-09 09:00:14', NULL, '2026-12-08 11:00:14', 0);
 
 -- --------------------------------------------------------
 
@@ -648,13 +643,18 @@ CREATE TABLE `services` (
   `updated_at` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- --------------------------------------------------------
+
 --
--- A tábla adatainak kiíratása `services`
+-- Tábla szerkezet ehhez a táblához `shop_hours`
 --
 
-INSERT INTO `services` (`id`, `name`, `description`, `price`, `duration_minutes`, `active`, `created_at`, `updated_at`) VALUES
-(1, 'PM Wash 1795772708328', 'created by postman', 5000, 30, 1, '2026-12-04 11:08:44', NULL),
-(2, 'PM Polish 1795772708328', 'second', 3000, 20, 1, '2026-12-04 11:08:45', NULL);
+DROP TABLE IF EXISTS `shop_hours`;
+CREATE TABLE `shop_hours` (
+  `id` tinyint(4) NOT NULL,
+  `opening_time` time NOT NULL,
+  `closing_time` time NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -720,15 +720,6 @@ CREATE TABLE `workers` (
   `updated_at` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
---
--- A tábla adatainak kiíratása `workers`
---
-
-INSERT INTO `workers` (`id`, `first_name`, `last_name`, `phone`, `email`, `password`, `work_start`, `work_end`, `is_deleted`, `deleted_at`, `created_at`, `updated_at`) VALUES
-(1, 'nev', 'nevis', '062033445543', 'mail@mail.hu', '$2a$10$/DJHawlym4aCo4P3LQJ8g.7Pbk30w.qZ5M2Z7DYWp38DmbAR3Xdgq', '10:00:00', '18:00:00', 0, NULL, '2026-12-04 12:02:33', NULL),
-(2, 'Teszt', 'Szabadsag', '06385264761', 'timeoff-1796385264761@test.hu', '$2a$10$DbiB93jnF6OG0bmcEQ63uO7/p10Yl7sMLOA44NxmxvpQdCwzlq1GW', '10:00:00', '18:00:00', 0, NULL, '2026-12-04 12:54:25', NULL),
-(3, 'Teszt', 'Szabadsag', '06723776964', 'timeoff-1796723776964@test.hu', '$2a$10$RAlPu1TCBk5dUAm3YBNrS.4GS5vzvSOSMpGrU9c1/j8ToShVgjpBS', '10:00:00', '18:00:00', 0, NULL, '2026-12-08 10:56:17', NULL);
-
 -- --------------------------------------------------------
 
 --
@@ -744,15 +735,6 @@ CREATE TABLE `worker_time_off` (
   `reason` text COLLATE utf8mb4_unicode_ci,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
---
--- A tábla adatainak kiíratása `worker_time_off`
---
-
-INSERT INTO `worker_time_off` (`id`, `worker_id`, `start_date`, `end_date`, `reason`, `created_at`) VALUES
-(1, 2, '2026-12-04', '2026-12-04', 'Postman teszt', '2026-12-04 12:54:33'),
-(2, 2, '2026-12-14', '2026-12-19', 'fix idoszak', '2026-12-04 12:58:00'),
-(3, 2, '2026-12-20', '2026-12-24', NULL, '2026-12-04 12:58:17');
 
 -- --------------------------------------------------------
 
@@ -786,11 +768,11 @@ ALTER TABLE `admins`
 --
 ALTER TABLE `appointments`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `uq_appointments_id_worker_vehicle` (`id`,`worker_id`,`vehicle_id`),
-  ADD KEY `idx_appointments_date_status` (`appointment_date`,`status`),
+  ADD UNIQUE KEY `unique key` (`id`,`worker_id`,`vehicle_id`),
+  ADD KEY `idx_appointments_date_status` (`appointment_datetime`,`status`),
   ADD KEY `idx_appointments_user` (`user_id`),
   ADD KEY `idx_appointments_vehicle` (`vehicle_id`),
-  ADD KEY `idx_appointments_worker_date` (`worker_id`,`appointment_date`),
+  ADD KEY `idx_appointments_worker_date` (`worker_id`,`appointment_datetime`),
   ADD KEY `fk_appointments_vehicle_owner` (`vehicle_id`,`user_id`);
 
 --
@@ -856,6 +838,12 @@ ALTER TABLE `services`
   ADD PRIMARY KEY (`id`);
 
 --
+-- A tábla indexei `shop_hours`
+--
+ALTER TABLE `shop_hours`
+  ADD PRIMARY KEY (`id`);
+
+--
 -- A tábla indexei `users`
 --
 ALTER TABLE `users`
@@ -902,7 +890,7 @@ ALTER TABLE `xp_transactions`
 -- AUTO_INCREMENT a táblához `admins`
 --
 ALTER TABLE `admins`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT a táblához `appointments`
@@ -920,7 +908,7 @@ ALTER TABLE `appointment_services`
 -- AUTO_INCREMENT a táblához `auth_tokens`
 --
 ALTER TABLE `auth_tokens`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT a táblához `coupons`
@@ -944,7 +932,7 @@ ALTER TABLE `reviews`
 -- AUTO_INCREMENT a táblához `services`
 --
 ALTER TABLE `services`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT a táblához `users`
@@ -962,13 +950,13 @@ ALTER TABLE `vehicles`
 -- AUTO_INCREMENT a táblához `workers`
 --
 ALTER TABLE `workers`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT a táblához `worker_time_off`
 --
 ALTER TABLE `worker_time_off`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT a táblához `xp_transactions`
@@ -1020,19 +1008,31 @@ ALTER TABLE `payments`
   ADD CONSTRAINT `fk_payments_coupon` FOREIGN KEY (`coupon_id`) REFERENCES `coupons` (`id`),
   ADD CONSTRAINT `fk_payments_worker` FOREIGN KEY (`collected_by_worker_id`) REFERENCES `workers` (`id`);
 
-
+--
+-- Megkötések a táblához `reviews`
+--
 ALTER TABLE `reviews`
   ADD CONSTRAINT `fk_reviews_appointment` FOREIGN KEY (`appointment_id`) REFERENCES `appointments` (`id`);
 
-
+--
+-- Megkötések a táblához `vehicles`
+--
 ALTER TABLE `vehicles`
   ADD CONSTRAINT `fk_vehicles_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
-
+--
+-- Megkötések a táblához `worker_time_off`
+--
 ALTER TABLE `worker_time_off`
   ADD CONSTRAINT `fk_time_off_worker` FOREIGN KEY (`worker_id`) REFERENCES `workers` (`id`);
 
-
+--
+-- Megkötések a táblához `xp_transactions`
+--
 ALTER TABLE `xp_transactions`
   ADD CONSTRAINT `fk_xp_appointment` FOREIGN KEY (`appointment_id`) REFERENCES `appointments` (`id`);
 COMMIT;
+
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
+/*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
+/*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
