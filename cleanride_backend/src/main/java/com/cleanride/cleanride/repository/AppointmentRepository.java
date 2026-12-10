@@ -29,7 +29,7 @@ public class AppointmentRepository {
 
     public boolean isClosedDay(LocalDate date) {
         StoredProcedureQuery query =
-                entityManager.createStoredProcedureQuery("is_closed_day");
+                entityManager.createStoredProcedureQuery("is_closed_days");
         query.registerStoredProcedureParameter(1, LocalDate.class, ParameterMode.IN);
         query.setParameter(1, date);
 
@@ -60,6 +60,42 @@ public class AppointmentRepository {
 
         List<Appointments> result = query.getResultList();
         return result.getFirst();
+    }
+    public void addAppointmentSlot(Integer appointmentId, Integer workerId,
+                                      Integer vehicleId, LocalDate date, LocalTime slotStart
+                                      ) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("add_appointment_slot");
+
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(2, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(3, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(4, LocalDate.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(5, LocalTime.class, ParameterMode.IN);
+
+        query.setParameter(1, appointmentId);
+        query.setParameter(2, workerId);
+        query.setParameter(3, vehicleId);
+        query.setParameter(4, date);
+        query.setParameter(5, slotStart);
+
+        query.execute();
+    }
+
+    public void addAppointmentService(Integer appointmentId, Integer serviceId,
+                                      Integer price) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("add_appointment_service");
+
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(2, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(3, Integer.class, ParameterMode.IN);
+
+        query.setParameter(1, appointmentId);
+        query.setParameter(2, serviceId);
+        query.setParameter(3, price);
+
+        query.execute();
     }
 
     /** Munkatárs id -> a foglalt időpontjai az adott napon */

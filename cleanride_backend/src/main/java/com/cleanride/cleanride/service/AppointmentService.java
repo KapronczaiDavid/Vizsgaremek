@@ -1,11 +1,16 @@
 package com.cleanride.cleanride.service;
 
-import com.cleanride.cleanride.dto.response.WorkerOptionResponse;
+import com.cleanride.cleanride.dto.request.CreateAppointmentRequest;
+import com.cleanride.cleanride.dto.response.*;
+import com.cleanride.cleanride.entity.Appointments;
+import com.cleanride.cleanride.entity.Vehicle;
 import com.cleanride.cleanride.entity.Worker;
 import com.cleanride.cleanride.repository.AppointmentRepository;
+import com.cleanride.cleanride.repository.VehicleRepository;
 import com.cleanride.cleanride.repository.WorkerRepository;
 import com.cleanride.cleanride.repository.WorkerTimeOffRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,28 +35,136 @@ public class AppointmentService {
     private static final int SLOT_MINUTES = 30;
 
     private final AppointmentRepository appointmentRepository;
+    private final VehicleRepository vehicleRepository;
     private final WorkerRepository workerRepository;
     private final WorkerTimeOffRepository workerTimeOffRepository;
     private final ServiceService serviceService;
     private final ShopHoursService shopHoursService;
 
-    /**
-     * Visszaadja azokat a kezdési időpontokat (pl. "10:30"), amelyekre a vendég
-     * az adott napon, a kiválasztott szolgáltatásokkal foglalhat.
-     */
+    @Transactional
+    public AppointmentResponse createAppointment(Integer userId, CreateAppointmentRequest request) {
+
+        // 1. lépés: olcsó ellenőrzések, még mielőtt az adatbázishoz nyúlunk
+        LocalDateTime wantedTime = request.getAppointmentDateTime();
+        LocalDateTime now = LocalDateTime.now(SHOP_ZONE);
+
+        if (wantedTime == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kell időpontot megadni");
+        }
+        if (!wantedTime.isAfter(now)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Az időpontnak a jövőben kell lennie");
+        }
+        if (!(wantedTime.getSecond() == 0 && wantedTime.getNano() == 0
+                && wantedTime.getMinute() % SLOT_MINUTES == 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Az időpont csak egész vagy fél órára eshet");
+        }
+        if (appointmentRepository.isClosedDay(wantedTime.toLocalDate())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ezen a napon zárva vagyunk, válassz légyszíves egy másik napot");
+        }
+        if (request.getServiceIds() == null || request.getServiceIds().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nincs szolgáltatás megadva");
+        }
+
+        // 2. lépés: a jármű és a szolgáltatások
+        Vehicle vehicle = findOwnedVehicle(userId, request.getVehicleId());
+
+        // a LinkedHashSet kiszűri a duplikált azonosítókat, de megtartja a sorrendet
+        Set<Integer> uniqueServiceIds = new LinkedHashSet<>();
+        for (Integer serviceId : request.getServiceIds()) {
+            if (serviceId == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Érvénytelen szolgáltatás");
+            }
+            uniqueServiceIds.add(serviceId);
+        }
+
+        List<ServiceResponse> services = new ArrayList<>();
+        int totalPrice = 0;
+        int totalMinutes = 0;
+        for (Integer serviceId : uniqueServiceIds) {
+            ServiceResponse service = serviceService.getServiceById(serviceId);
+            services.add(service);
+            totalPrice = totalPrice + service.getPrice();
+            totalMinutes = totalMinutes + service.getDurationMinutes();
+        }
+
+        int slotCount = calculateSlotCount(totalMinutes);
+        LocalDateTime end = wantedTime.plusMinutes((long) slotCount * SLOT_MINUTES);
+
+        // 3. lépés: kiválasztjuk az első szabad munkatársat
+        LocalDate date = wantedTime.toLocalDate();
+        LocalTime startTime = wantedTime.toLocalTime();
+        LocalTime opening = shopHoursService.getOpening();
+        LocalTime closing = shopHoursService.getClosing();
+        Map<Integer, Set<LocalTime>> takenSlots = appointmentRepository.getTakenSlots(date);
+
+        Worker chosenWorker = null;
+        for (Worker worker : findWorkers(request.getWorkerId())) {
+            if (isWorkerOnTimeOff(worker, date)) {
+                continue;
+            }
+            Set<LocalTime> taken = takenSlots.getOrDefault(worker.getId(), Set.of());
+            if (isWorkerFreeAt(worker, startTime, slotCount, opening, closing, taken)) {
+                chosenWorker = worker;
+                break;
+            }
+        }
+
+        if (chosenWorker == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Erre az időpontra nincs szabad munkatárs");
+        }
+
+        // 4. lépés: mentés
+        Appointments saved = appointmentRepository.createAppointment(
+                userId, vehicle.getId(), chosenWorker.getId(),
+                wantedTime, end, request.getNotes(), totalPrice);
+
+        for (ServiceResponse service : services) {
+            appointmentRepository.addAppointmentService(saved.getId(), service.getId(), service.getPrice());
+        }
+
+        try {
+            for (int i = 0; i < slotCount; i++) {
+                LocalTime slotStart = startTime.plusMinutes((long) i * SLOT_MINUTES);
+                appointmentRepository.addAppointmentSlot(saved.getId(), chosenWorker.getId(), vehicle.getId(), date, slotStart);
+            }
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ezt az időpontot közben lefoglalták");
+        }
+
+        // 5. lépés: válasz összeállítása
+        List<AppointmentServiceItemResponse> serviceItems = new ArrayList<>();
+        for (ServiceResponse service : services) {
+            AppointmentServiceItemResponse item = AppointmentServiceItemResponse.builder()
+                    .name(service.getName())
+                    .price(service.getPrice())
+                    .build();
+            serviceItems.add(item);
+        }
+
+        return toResponseDto(saved, chosenWorker, vehicle, serviceItems);
+    }
 
     @Transactional(readOnly = true)
     public List<String> getFreeSlots(Integer workerId, LocalDate date, List<Integer> serviceIds) {
 
+        if (date == null || serviceIds == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hiányzó dátum vagy szolgáltatás");
+        }
+
         // 1. lépés: összeadjuk a kiválasztott szolgáltatások perceit.
         // A getServiceById 404-es hibát ad, ha a szolgáltatás nem létezik.
-        int totalMinutes = 0;
-        List<Integer> alreadyCounted = new ArrayList<>();
+        Set<Integer> uniqueServiceIds = new LinkedHashSet<>();
         for (Integer serviceId : serviceIds) {
-            if (!alreadyCounted.contains(serviceId)) {
-                alreadyCounted.add(serviceId);
-                totalMinutes = totalMinutes + serviceService.getServiceById(serviceId).getDurationMinutes();
+            if (serviceId == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Érvénytelen szolgáltatás");
             }
+            uniqueServiceIds.add(serviceId);
+        }
+
+        int totalMinutes = 0;
+        for (Integer serviceId : uniqueServiceIds) {
+            totalMinutes = totalMinutes + serviceService.getServiceById(serviceId).getDurationMinutes();
         }
 
         // 2. lépés: korán leállunk, ha a kérésnek nincs értelme
@@ -79,21 +192,15 @@ public class AppointmentService {
         for (Worker worker : findWorkers(workerId)) {
 
             // aki szabadságon van, az egyáltalán nem elérhető
-            if (workerTimeOffRepository.existsOverlap(worker.getId(), date, date)) {
+            if (isWorkerOnTimeOff(worker, date)) {
                 continue;
             }
 
             // a munkatárs már foglalt időpontjai (üres, ha nincs)
-            Set<LocalTime> taken = takenByWorker.get(worker.getId());
-            if (taken == null) {
-                taken = Set.of();
-            }
+            Set<LocalTime> taken = takenByWorker.getOrDefault(worker.getId(), Set.of());
 
-            // a munkatárs műszakja, de soha nem a nyitvatartáson kívül
-            LocalTime shiftStart = getLaterTime(worker.getWorkStart(), opening);
-            LocalTime shiftEnd = getEarlierTime(worker.getWorkEnd(), closing);
-
-            List<LocalTime> workerTimes = findFreeStartTimes(shiftStart, shiftEnd, taken, totalMinutes);
+            // a műszakot és a nyitvatartást a findFreeStartTimes kezeli
+            List<LocalTime> workerTimes = findFreeStartTimes(worker, opening, closing, taken, totalMinutes);
 
             // minden időpontot csak egyszer adunk hozzá, akkor is, ha több munkatársnak szabad
             for (LocalTime time : workerTimes) {
@@ -115,49 +222,85 @@ public class AppointmentService {
         }
         return result;
     }
+
+    public List<WorkerOptionResponse> getWorkerOptions() {
+        List<WorkerOptionResponse> options = new ArrayList<>();
+        for (Worker worker : workerRepository.getAllWorkers()) {
+            WorkerOptionResponse option = WorkerOptionResponse.builder()
+                    .id(worker.getId())
+                    .firstName(worker.getFirstName())
+                    .build();
+            options.add(option);
+        }
+        return options;
+    }
+
+    // ---------------------------------------------------------------
+    // Segédmetódusok
+    // ---------------------------------------------------------------
+
     private List<Worker> findWorkers(Integer workerId) {
 
-            if (workerId == null) {
-                return workerRepository.getAllWorkers();
-            }
+        if (workerId == null) {
+            return workerRepository.getAllWorkers();
+        }
         Optional<Worker> found = workerRepository.getWorkerById(workerId);
         if (found.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Munkatárs nem található");
         }
-        Worker worker = found.get();
         List<Worker> workers = new ArrayList<>();
-        workers.add(worker);
+        workers.add(found.get());
         return workers;
-        }
-        public List<WorkerOptionResponse> getWorkerOptions() {
-            List<WorkerOptionResponse> options = new ArrayList<>();
-            for (Worker worker : workerRepository.getAllWorkers()) {
-                WorkerOptionResponse option = WorkerOptionResponse.builder()
-                        .id(worker.getId())
-                        .firstName(worker.getFirstName())
-                        .build();
-                options.add(option);
-            }
-            return options;
+    }
+
+    /**
+     * Megkeresi a vendég autóját. Ha nem létezik vagy nem az övé, 404-et ad.
+     */
+    private Vehicle findOwnedVehicle(Integer userId, Integer vehicleId) {
+        Optional<Vehicle> found = vehicleRepository.getVehicleById(vehicleId);
+
+        if (found.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Jármű nem található");
         }
 
+        Vehicle vehicle = found.get();
 
-/**
+        // nem mondjuk meg, hogy másé az autó, mert az elárulná, hogy létezik
+        if (!vehicle.getUserId().equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Jármű nem található");
+        }
+        return vehicle;
+    }
+
+    private boolean isWorkerOnTimeOff(Worker worker, LocalDate date) {
+        return workerTimeOffRepository.existsOverlap(worker.getId(), date, date);
+    }
+
+    private boolean isWorkerFreeAt(Worker worker, LocalTime start, int slotCount,
+                                   LocalTime opening, LocalTime closing, Set<LocalTime> taken) {
+
+        LocalTime shiftStart = getLaterTime(worker.getWorkStart(), opening);
+        LocalTime shiftEnd = getEarlierTime(worker.getWorkEnd(), closing);
+        return fitsInShift(shiftStart, shiftEnd, start, slotCount)
+                && !hasTakenSlot(start, slotCount, taken);
+    }
+
+    /**
      * Végigmegy a műszakon 30 perces lépésekben (09:00, 09:30, 10:00 ...)
      * és megtartja azokat a kezdési időpontokat, ahol a foglalás belefér.
      */
-    private List<LocalTime> findFreeStartTimes(LocalTime shiftStart, LocalTime shiftEnd,
+    private List<LocalTime> findFreeStartTimes(Worker worker, LocalTime opening, LocalTime closing,
                                                Set<LocalTime> taken, int totalMinutes) {
+        LocalTime shiftStart = getLaterTime(worker.getWorkStart(), opening);
+        LocalTime shiftEnd = getEarlierTime(worker.getWorkEnd(), closing);
         List<LocalTime> freeStartTimes = new ArrayList<>();
         int slotCount = calculateSlotCount(totalMinutes);
 
+        // a műszak végén kezdődő foglalás úgysem férne bele, ezért isBefore
         LocalTime start = shiftStart;
-        while (!start.isAfter(shiftEnd)) {
+        while (start.isBefore(shiftEnd)) {
 
-            boolean fits = fitsInShift(shiftStart, shiftEnd, start, slotCount);
-            boolean free = !hasTakenSlot(start, slotCount, taken);
-
-            if (fits && free) {
+            if (isWorkerFreeAt(worker, start, slotCount, opening, closing, taken)) {
                 freeStartTimes.add(start);
             }
 
@@ -182,10 +325,7 @@ public class AppointmentService {
         if (start.isBefore(shiftStart)) {
             return false;
         }
-        if (bookingMinutes > minutesLeft) {
-            return false;
-        }
-        return true;
+        return bookingMinutes <= minutesLeft;
     }
 
     /**
@@ -202,7 +342,9 @@ public class AppointmentService {
         return false;
     }
 
-    /** Hány 30 perces darab kell, felfelé kerekítve (45 perc = 2 darab) */
+    /**
+     * Hány 30 perces darab kell, felfelé kerekítve (45 perc = 2 darab)
+     */
     private int calculateSlotCount(int totalMinutes) {
         int pieces = totalMinutes / SLOT_MINUTES;
         int remainder = totalMinutes % SLOT_MINUTES;
@@ -227,5 +369,22 @@ public class AppointmentService {
             return first;
         }
         return second;
+    }
+
+    private AppointmentResponse toResponseDto(Appointments saved, Worker worker,
+                                              Vehicle vehicle,
+                                              List<AppointmentServiceItemResponse> serviceItems) {
+
+        return AppointmentResponse.builder()
+                .id(saved.getId())
+                .appointmentDateTime(saved.getAppointmentDateTime())
+                .endDateTime(saved.getEndDateTime())
+                .status(saved.getStatus())
+                .totalPrice(saved.getTotalPrice())
+                .notes(saved.getNotes())
+                .workerFirstName(worker.getFirstName())
+                .vehicleLicensePlate(vehicle.getLicensePlate())
+                .services(serviceItems)
+                .build();
     }
 }
