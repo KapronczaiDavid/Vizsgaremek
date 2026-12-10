@@ -9,6 +9,7 @@ import com.cleanride.cleanride.repository.AppointmentRepository;
 import com.cleanride.cleanride.repository.VehicleRepository;
 import com.cleanride.cleanride.repository.WorkerRepository;
 import com.cleanride.cleanride.repository.WorkerTimeOffRepository;
+import com.cleanride.cleanride.security.AuthPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -40,6 +41,7 @@ public class AppointmentService {
     private final WorkerTimeOffRepository workerTimeOffRepository;
     private final ServiceService serviceService;
     private final ShopHoursService shopHoursService;
+    private final UserService userService;
 
     @Transactional
     public AppointmentResponse createAppointment(Integer userId, CreateAppointmentRequest request) {
@@ -131,8 +133,6 @@ public class AppointmentService {
         } catch (DataIntegrityViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Ezt az időpontot közben lefoglalták");
         }
-
-        // 5. lépés: válasz összeállítása
         List<AppointmentServiceItemResponse> serviceItems = new ArrayList<>();
         for (ServiceResponse service : services) {
             AppointmentServiceItemResponse item = AppointmentServiceItemResponse.builder()
@@ -144,6 +144,39 @@ public class AppointmentService {
 
         return toResponseDto(saved, chosenWorker, vehicle, serviceItems);
     }
+    public List<AppointmentResponse> getAppointmentByUser(Integer userId) {
+        userService.getById(userId);
+
+        return appointmentRepository.getAppointmentByUser(userId).stream()
+                .map(this::toResponseDto)
+                .toList();
+    }
+
+    public AppointmentResponse getAppointmentForCaller(Integer id, AuthPrincipal caller) {
+        Appointments appointments = findAppointment(id);
+        if (!caller.isAdmin() && !appointments.getUserId().equals(caller.id())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment nem található");
+        }
+        return toResponseDto(appointments);
+    }
+
+    private AppointmentResponse getAppointmentById(Integer id) {
+        return toResponseDto(findAppointment(id));
+    }
+
+    private Appointments findOwnedAppointment(Integer id, AuthPrincipal caller) {
+        Appointments appointments = findAppointment(id);
+        if (!caller.isCustomer() || !appointments.getUserId().equals(caller.id())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment nem található");
+        }
+        return appointments;
+    }
+
+    private Appointments findAppointment(Integer id) {
+        return appointmentRepository.getAppointmentById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Nincs appointment ezzel az idval: " + id));
+    }
 
     @Transactional(readOnly = true)
     public List<String> getFreeSlots(Integer workerId, LocalDate date, List<Integer> serviceIds) {
@@ -151,6 +184,7 @@ public class AppointmentService {
         if (date == null || serviceIds == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Hiányzó dátum vagy szolgáltatás");
         }
+
 
         // 1. lépés: összeadjuk a kiválasztott szolgáltatások perceit.
         // A getServiceById 404-es hibát ad, ha a szolgáltatás nem létezik.
@@ -370,7 +404,41 @@ public class AppointmentService {
         }
         return second;
     }
+    private AppointmentResponse toResponseDto(Appointments appointment) {
 
+        // munkatárs betöltése
+        Optional<Worker> foundWorker = workerRepository.getWorkerById(appointment.getWorkerId());
+        if (foundWorker.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Munkatárs nem található");
+        }
+        Worker worker = foundWorker.get();
+
+        // jármű betöltése
+        Optional<Vehicle> foundVehicle = vehicleRepository.getVehicleById(appointment.getVehicleId());
+        if (foundVehicle.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Jármű nem található");
+        }
+        Vehicle vehicle = foundVehicle.get();
+
+        // szolgáltatások: az id-ből és az árból
+        List<Object[]> rows = appointmentRepository.getServiceRowsByAppointmentId(appointment.getId());
+        List<AppointmentServiceItemResponse> serviceItems = new ArrayList<>();
+
+        for (Object[] row : rows) {
+            Integer serviceId = ((Number) row[0]).intValue();
+            Integer price = ((Number) row[1]).intValue();
+
+            ServiceResponse service = serviceService.getServiceById(serviceId);
+
+            AppointmentServiceItemResponse item = AppointmentServiceItemResponse.builder()
+                    .name(service.getName())
+                    .price(price)
+                    .build();
+            serviceItems.add(item);
+        }
+
+        return toResponseDto(appointment, worker, vehicle, serviceItems);
+    }
     private AppointmentResponse toResponseDto(Appointments saved, Worker worker,
                                               Vehicle vehicle,
                                               List<AppointmentServiceItemResponse> serviceItems) {

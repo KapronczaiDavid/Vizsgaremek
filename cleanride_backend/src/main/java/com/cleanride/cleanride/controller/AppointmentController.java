@@ -1,9 +1,12 @@
 package com.cleanride.cleanride.controller;
 
+import com.cleanride.cleanride.dto.response.AppointmentResponse;
 import com.cleanride.cleanride.dto.response.WorkerOptionResponse;
+import com.cleanride.cleanride.security.AuthPrincipal;
 import com.cleanride.cleanride.service.AppointmentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -27,5 +30,11 @@ public class AppointmentController {
     @GetMapping("/workers")
     public List<WorkerOptionResponse> getWorkerOptions() {
         return appointmentService.getWorkerOptions();
+    }
+
+    @GetMapping("/{id}")
+    public AppointmentResponse getAppointmentById(@PathVariable Integer id,
+                                                  @AuthenticationPrincipal AuthPrincipal principal) {
+        return appointmentService.getAppointmentForCaller(id, principal);
     }
 }

@@ -14,11 +14,7 @@ import java.sql.Time;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 @Repository
 @SuppressWarnings("unchecked")
@@ -81,6 +77,15 @@ public class AppointmentRepository {
 
         query.execute();
     }
+    public List<Object[]> getServiceRowsByAppointmentId(Integer appointmentId) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("get_services_by_appointment");
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.setParameter(1, appointmentId);
+
+        List<Object[]> rows = query.getResultList();
+        return rows;
+    }
 
     public void addAppointmentService(Integer appointmentId, Integer serviceId,
                                       Integer price) {
@@ -96,6 +101,25 @@ public class AppointmentRepository {
         query.setParameter(3, price);
 
         query.execute();
+    }
+    public List<Appointments> getAppointmentByUser(Integer userId) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("get_appointment_by_user", Appointments.class);
+
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.setParameter(1, userId);
+
+        return query.getResultList();
+    }
+    public Optional<Appointments> getAppointmentById(Integer id) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("get_appointment_by_id", Appointments.class);
+
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.setParameter(1, id);
+
+        List<Appointments> result = query.getResultList();
+        return result.stream().findFirst();
     }
 
     /** Munkatárs id -> a foglalt időpontjai az adott napon */
