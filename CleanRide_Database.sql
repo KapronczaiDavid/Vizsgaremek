@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Gép: localhost:3306
--- Létrehozás ideje: 2026. Dec 10. 11:42
+-- Létrehozás ideje: 2026. Dec 11. 10:13
 -- Kiszolgáló verziója: 5.7.24
 -- PHP verzió: 8.3.1
 
@@ -22,6 +22,519 @@ SET time_zone = "+00:00";
 --
 CREATE DATABASE IF NOT EXISTS `cleanride` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE `cleanride`;
+
+DELIMITER $$
+--
+-- Eljárások
+--
+DROP PROCEDURE IF EXISTS `add_appointment_service`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `add_appointment_service` (IN `appointmentIdIn` INT, IN `serviceIdIn` INT, IN `priceIn` INT)   INSERT INTO appointment_services (appointment_id, service_id, price)
+  VALUES (appointmentIdIn, serviceIdIn, priceIn)$$
+
+DROP PROCEDURE IF EXISTS `add_appointment_slot`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `add_appointment_slot` (IN `appointmentIdIn` INT, IN `workerIdIn` INT, IN `vehicleIdIn` INT, IN `dateIn` DATE, IN `slotStartIn` TIME)   INSERT INTO appointment_slots (appointment_id, worker_id, vehicle_id, slot_date, slot_start)
+  VALUES (appointmentIdIn, workerIdIn, vehicleIdIn, dateIn, slotStartIn)$$
+
+DROP PROCEDURE IF EXISTS `consume_token_attempt`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `consume_token_attempt` (IN `idIn` INT, IN `maxIn` INT)   BEGIN
+  UPDATE auth_tokens SET attempts = attempts + 1 WHERE id = idIn AND attempts < maxIn;
+  SELECT ROW_COUNT();
+END$$
+
+DROP PROCEDURE IF EXISTS `count_appointments_by_user`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `count_appointments_by_user` (IN `userIdIn` INT)   SELECT COUNT(*) AS total FROM appointments WHERE user_id = userIdIn$$
+
+DROP PROCEDURE IF EXISTS `count_vehicles_by_user`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `count_vehicles_by_user` (IN `userIdIn` INT)   SELECT COUNT(*) AS total FROM vehicles WHERE user_id = userIdIn$$
+
+DROP PROCEDURE IF EXISTS `create_appointment`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_appointment` (IN `userIdIn` INT(11), IN `vehicleIdIn` INT(11), IN `workerIdIn` INT(11), IN `dateTimeIn` DATETIME, IN `endDateTimeIn` DATETIME, IN `notesIn` TEXT, IN `totalPriceIn` INT)   BEGIN
+    INSERT INTO appointments (user_id, vehicle_id, worker_id, appointment_datetime,
+                              end_datetime, notes, total_price)
+    VALUES (userIdIn, vehicleIdIn, workerIdIn, datetimeIn,
+            endDateTimeIn, notesIn, totalPriceIn);
+
+    SELECT id, user_id, vehicle_id, worker_id, appointment_datetime, end_datetime,
+           status, cancelled_at, notes, total_price, price_percent,
+           created_at, updated_at
+    FROM appointments
+    WHERE id = LAST_INSERT_ID();
+END$$
+
+DROP PROCEDURE IF EXISTS `create_auth_token`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_auth_token` (IN `userIdIn` INT(11), IN `adminIdIn` INT(11), IN `typeIn` VARCHAR(30), IN `tokenHashIn` VARCHAR(255), IN `expiresAtIn` DATETIME)   BEGIN
+    INSERT INTO auth_tokens (user_id, admin_id, type, token_hash, expires_at)
+    VALUES (userIdIn, adminIdIn, typeIn, tokenHashIn, expiresAtIn);
+END$$
+
+DROP PROCEDURE IF EXISTS `create_email_verification_token`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_email_verification_token` (IN `userIdIn` INT, IN `tokenHashIn` VARCHAR(255), IN `expiresAtIn` DATETIME, IN `createdAtIn` DATETIME)   BEGIN
+    INSERT INTO auth_tokens (user_id, admin_id, type, token_hash, expires_at, created_at)
+    VALUES (userIdIn, NULL, 'emailVerification', tokenHashIn, expiresAtIn, createdAtIn);
+END$$
+
+DROP PROCEDURE IF EXISTS `create_password_reset_token`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_password_reset_token` (IN `userIdIn` INT, IN `tokenHashIn` VARCHAR(255), IN `expiresAtIn` DATETIME, IN `createdAtIn` DATETIME)   BEGIN
+    INSERT INTO auth_tokens (user_id, admin_id, type, token_hash, expires_at, created_at)
+    VALUES (userIdIn, NULL, 'passwordReset', tokenHashIn, expiresAtIn, createdAtIn);
+END$$
+
+DROP PROCEDURE IF EXISTS `create_service`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_service` (IN `nameIN` VARCHAR(100), IN `descriptionIn` TEXT, IN `priceIn` INT(11), IN `durationMinutesIn` INT(11))   BEGIN
+ INSERT INTO services (name, description,price , duration_minutes)
+  VALUES (nameIn, descriptionIn, priceIn, durationMinutesIn);
+
+  SELECT id, name, description,price, duration_minutes, active,created_at, updated_at
+  FROM services
+  WHERE id = LAST_INSERT_ID();
+  END$$
+
+DROP PROCEDURE IF EXISTS `create_user`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_user` (IN `nameIn` VARCHAR(50), IN `emailIn` VARCHAR(100), IN `phoneIn` VARCHAR(20), IN `passwordIn` VARCHAR(255))   BEGIN
+  INSERT INTO users (name, email, phone, password)
+  VALUES (nameIn, emailIn, phoneIn, passwordIn);
+
+  SELECT id, name, email, email_verified, phone, password, xp_points,
+         loyalty_level, is_deleted, deleted_at, created_at, updated_at
+  FROM users
+  WHERE id = LAST_INSERT_ID();
+END$$
+
+DROP PROCEDURE IF EXISTS `create_vehicle`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_vehicle` (IN `user_idIn` INT(11), IN `brandIn` VARCHAR(100), IN `license_plateIn` VARCHAR(20), IN `vehicle_typeIn` VARCHAR(100))   BEGIN
+    INSERT INTO vehicles (user_id, brand, license_plate, vehicle_type)
+    VALUES (user_idIn, brandIn, license_plateIn, vehicle_typeIn);
+
+    SELECT id, user_id, brand, license_plate, vehicle_type,
+           is_deleted, deleted_at, created_at, updated_at
+    FROM vehicles
+    WHERE id = LAST_INSERT_ID();
+END$$
+
+DROP PROCEDURE IF EXISTS `create_worker`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_worker` (IN `firstNameIn` VARCHAR(50), IN `lastNameIn` VARCHAR(50), IN `phoneIn` VARCHAR(20), IN `emailIn` VARCHAR(100), IN `passwordIn` VARCHAR(255), IN `workStartIn` TIME, IN `workEndIn` TIME)   BEGIN
+  INSERT INTO workers (first_name, last_name, phone, email, password, work_start, work_end)
+  VALUES (firstNameIn, lastNameIn, phoneIn, emailIn, passwordIn, workStartIn, workEndIn);
+  SELECT id, first_name, last_name, phone, email, password, work_start, work_end,
+         is_deleted, deleted_at, created_at, updated_at
+  FROM workers
+  WHERE id = LAST_INSERT_ID();
+END$$
+
+DROP PROCEDURE IF EXISTS `create_worker_session`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_worker_session` (IN `workerIdIn` INT(11), IN `tokenHashIn` VARCHAR(255), IN `expiresAtIn` DATETIME)   INSERT INTO auth_tokens (worker_id, type, token_hash, expires_at)
+VALUES (workerIdIn, 'session', tokenHashIn, expiresAtIn)$$
+
+DROP PROCEDURE IF EXISTS `create_worker_time_off`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `create_worker_time_off` (IN `workerIdIn` INT(11), IN `startDateIn` DATE, IN `endDateIn` DATE, IN `reasonIn` TEXT)   BEGIN
+  INSERT INTO worker_time_off (worker_id, start_date, end_date, reason)
+  VALUES (workerIdIn, startDateIn, endDateIn, reasonIn);
+
+  SELECT id, worker_id, start_date, end_date, reason, created_at
+  FROM worker_time_off
+  WHERE id = LAST_INSERT_ID();
+END$$
+
+DROP PROCEDURE IF EXISTS `deactivate_service`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `deactivate_service` (IN `idIn` INT(11))   UPDATE services
+SET active = false
+WHERE id = idIn AND active = true$$
+
+DROP PROCEDURE IF EXISTS `delete_user`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `delete_user` (IN `idIn` INT)   BEGIN
+    UPDATE users
+    SET is_deleted = TRUE,
+        deleted_at = UTC_TIMESTAMP(),
+        name = 'deleted',
+        email = CONCAT('deleted-', id, '@deleted.invalid'),
+        phone = CONCAT('del-', id),
+        password = '!'
+    WHERE id = idIn AND is_deleted = FALSE;
+
+    UPDATE vehicles
+    SET is_deleted = TRUE, deleted_at = UTC_TIMESTAMP()
+    WHERE user_id = idIn AND is_deleted = FALSE;
+END$$
+
+DROP PROCEDURE IF EXISTS `delete_vehicle`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `delete_vehicle` (IN `idIn` INT(11))   UPDATE vehicles
+SET is_deleted = TRUE, deleted_at = NOW()
+WHERE id = idIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `delete_worker`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `delete_worker` (IN `idIn` INT(11))   UPDATE workers
+SET is_deleted = TRUE,
+    deleted_at = UTC_TIMESTAMP(),
+    email = CONCAT('deleted-worker-', id, '@deleted.invalid'),
+    phone = CONCAT('delw-', id),
+    password = '!'
+WHERE id = idIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `end_worker_time_off`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `end_worker_time_off` (IN `idIn` INT(11), IN `endDateIn` DATE)   BEGIN
+  UPDATE worker_time_off
+  SET end_date = endDateIn
+  WHERE id = idIn AND end_date IS NULL AND start_date <= endDateIn;
+  SELECT ROW_COUNT();
+END$$
+
+DROP PROCEDURE IF EXISTS `exists_by_admin_email`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_by_admin_email` (IN `emailIn` VARCHAR(100))   SELECT id, name, email, phone, password,
+        is_deleted, deleted_at, created_at, updated_at
+FROM admins
+WHERE email = emailIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `exists_by_licenseplate`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_by_licenseplate` (IN `license_plateIn` VARCHAR(100))   SELECT id, user_id, brand, license_plate, vehicle_type,  is_deleted, deleted_at, created_at, updated_at
+FROM vehicles
+WHERE license_plate = license_plateIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `exists_by_service_name`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_by_service_name` (IN `nameIn` VARCHAR(100))   SELECT id, name, description, price, duration_minutes, active,created_at, updated_at
+FROM services
+WHERE name = nameIn AND active = True$$
+
+DROP PROCEDURE IF EXISTS `exists_by_user_email`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_by_user_email` (IN `emailIn` VARCHAR(100))   SELECT id, name, email, email_verified, phone, password, xp_points,
+       loyalty_level, is_deleted, deleted_at, created_at, updated_at
+FROM users
+WHERE email = emailIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `exists_by_user_phone`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_by_user_phone` (IN `phoneIn` VARCHAR(100))   SELECT id, name, email, email_verified, phone, password, xp_points,
+       loyalty_level, is_deleted, deleted_at, created_at, updated_at
+FROM users
+WHERE phone = phoneIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `exists_by_worker_email`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_by_worker_email` (IN `emailIn` VARCHAR(100))   SELECT id FROM workers WHERE email = emailIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `exists_by_worker_phone`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_by_worker_phone` (IN `phoneIn` VARCHAR(20))   SELECT id FROM workers WHERE phone = phoneIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `exists_time_off_overlap`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_time_off_overlap` (IN `workerIdIn` INT(11), IN `startDateIn` DATE, IN `endDateIn` DATE)   SELECT id, worker_id, start_date, end_date, reason, created_at
+FROM worker_time_off
+WHERE worker_id = workerIdIn
+  AND start_date <= COALESCE(endDateIn, DATE('9999-12-31'))
+  AND COALESCE(end_date, DATE('9999-12-31')) >= startDateIn$$
+
+DROP PROCEDURE IF EXISTS `exists_valid_auth_token_for_login`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `exists_valid_auth_token_for_login` (IN `tokenHashIn` VARCHAR(255), IN `nowIn` DATETIME)   BEGIN
+    SELECT t.id
+    FROM auth_tokens t
+    LEFT JOIN users   u ON u.id = t.user_id
+    LEFT JOIN admins  a ON a.id = t.admin_id
+    LEFT JOIN workers w ON w.id = t.worker_id
+    WHERE t.token_hash = tokenHashIn
+      AND t.type = 'session'
+      AND t.used_at IS NULL
+      AND t.expires_at > nowIn
+      AND ((t.user_id   IS NOT NULL AND u.is_deleted = 0)
+        OR (t.admin_id  IS NOT NULL AND a.is_deleted = 0)
+        OR (t.worker_id IS NOT NULL AND w.is_deleted = 0))
+    LIMIT 1;
+END$$
+
+DROP PROCEDURE IF EXISTS `get_active_email_verification_token`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_active_email_verification_token` (IN `userIdIn` INT, IN `nowIn` DATETIME)   BEGIN
+    SELECT id, token_hash, attempts
+    FROM auth_tokens
+    WHERE user_id = userIdIn
+      AND type = 'emailVerification'
+      AND used_at IS NULL
+      AND expires_at > nowIn
+    ORDER BY id DESC
+    LIMIT 1;
+END$$
+
+DROP PROCEDURE IF EXISTS `get_active_password_reset_token`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_active_password_reset_token` (IN `userIdIn` INT, IN `nowIn` DATETIME)   BEGIN
+    SELECT id, token_hash, attempts
+    FROM auth_tokens
+    WHERE user_id = userIdIn
+      AND type = 'passwordReset'
+      AND used_at IS NULL
+      AND expires_at > nowIn
+    ORDER BY id DESC
+    LIMIT 1;
+END$$
+
+DROP PROCEDURE IF EXISTS `get_admin_by_email`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_admin_by_email` (IN `emailIN` VARCHAR(100))   BEGIN
+  SELECT id, name, email,  phone, password,
+          is_deleted, deleted_at, created_at, updated_at
+  FROM admins
+  WHERE email = emailIn AND is_deleted = FALSE;
+END$$
+
+DROP PROCEDURE IF EXISTS `get_all_active_services`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_all_active_services` ()   SELECT id, name, description, price, duration_minutes, active, created_at, updated_at
+FROM services
+WHERE active = TRUE$$
+
+DROP PROCEDURE IF EXISTS `get_all_services`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_all_services` ()   SELECT id, name, description, price, duration_minutes, active, created_at, updated_at
+FROM services$$
+
+DROP PROCEDURE IF EXISTS `get_all_users`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_all_users` ()   SELECT id, name, email, email_verified, phone, password, xp_points,
+       loyalty_level, is_deleted, deleted_at, created_at, updated_at
+FROM users
+WHERE is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `get_all_workers`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_all_workers` ()   SELECT id, first_name, last_name, phone, email, password, work_start, work_end,
+       is_deleted, deleted_at, created_at, updated_at
+FROM workers
+WHERE is_deleted = FALSE
+ORDER BY last_name, first_name$$
+
+DROP PROCEDURE IF EXISTS `get_appointment_by_id`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_appointment_by_id` (IN `idIn` INT(11))   SELECT id, user_id, vehicle_id, worker_id, appointment_datetime,end_datetime,status,cancelled_at,notes,total_price,price_percent,created_at, updated_at
+  FROM appointments
+WHERE  id = idIn$$
+
+DROP PROCEDURE IF EXISTS `get_appointment_by_user`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_appointment_by_user` (IN `user_idIn` INT(11))   SELECT id, user_id, vehicle_id, worker_id, appointment_datetime,end_datetime,status,cancelled_at,notes,total_price,price_percent,created_at, updated_at
+  FROM appointments
+WHERE  user_id = user_idIn$$
+
+DROP PROCEDURE IF EXISTS `get_current_time_off_by_worker`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_current_time_off_by_worker` (IN `workerIdIn` INT(11), IN `todayIn` DATE)   SELECT id, worker_id, start_date, end_date, reason, created_at
+FROM worker_time_off
+WHERE worker_id = workerIdIn
+  AND start_date <= todayIn
+  AND (end_date IS NULL OR end_date >= todayIn)$$
+
+DROP PROCEDURE IF EXISTS `get_email_verification_send_stats`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_email_verification_send_stats` (IN `userIdIn` INT, IN `hourAgoIn` DATETIME, IN `cooldownAgoIn` DATETIME)   BEGIN
+    SELECT COUNT(id) AS sent_last_hour,
+           COALESCE(SUM(created_at > cooldownAgoIn), 0) AS sent_in_cooldown
+    FROM auth_tokens
+    WHERE user_id = userIdIn
+      AND type = 'emailVerification'
+      AND created_at >= hourAgoIn;
+END$$
+
+DROP PROCEDURE IF EXISTS `get_password_reset_send_stats`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_password_reset_send_stats` (IN `userIdIn` INT, IN `hourAgoIn` DATETIME, IN `cooldownAgoIn` DATETIME)   BEGIN
+    SELECT COUNT(id) AS sent_last_hour,
+           COALESCE(SUM(created_at > cooldownAgoIn), 0) AS sent_in_cooldown
+    FROM auth_tokens
+    WHERE user_id = userIdIn
+      AND type = 'passwordReset'
+      AND created_at >= hourAgoIn;
+END$$
+
+DROP PROCEDURE IF EXISTS `get_services_by_appointment`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_services_by_appointment` (IN `appointmentIdIn` INT)   BEGIN
+    SELECT service_id, price
+    FROM appointment_services
+    WHERE appointment_id = appointmentIdIn;
+END$$
+
+DROP PROCEDURE IF EXISTS `get_service_by_id`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_service_by_id` (IN `idIn` INT)   SELECT id, name, description, price, duration_minutes, active, created_at, updated_at
+FROM services
+WHERE  id = idIn And active = TRUE$$
+
+DROP PROCEDURE IF EXISTS `get_service_by_id_all`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_service_by_id_all` (IN `idIN` INT)   SELECT id, name, description, price, duration_minutes, active, created_at, updated_at
+FROM services
+WHERE  id = idIn$$
+
+DROP PROCEDURE IF EXISTS `get_shop_hours`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_shop_hours` ()   SELECT opening_time, closing_time FROM shop_hours WHERE id = 1$$
+
+DROP PROCEDURE IF EXISTS `get_taken_slots`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_taken_slots` (IN `ClosedDateIn` DATE)   SELECT worker_id, slot_start FROM appointment_slots WHERE slot_date = ClosedDateIn$$
+
+DROP PROCEDURE IF EXISTS `get_time_off_by_id`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_time_off_by_id` (IN `idIn` INT(11))   SELECT id, worker_id, start_date, end_date, reason, created_at
+FROM worker_time_off
+WHERE id = IdIn
+ORDER BY start_date DESC$$
+
+DROP PROCEDURE IF EXISTS `get_time_off_by_worker`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_time_off_by_worker` (IN `workerIdIn` INT(11))   SELECT id, worker_id, start_date, end_date, reason, created_at
+FROM worker_time_off
+WHERE worker_id = workerIdIn
+ORDER BY start_date DESC$$
+
+DROP PROCEDURE IF EXISTS `get_user_by_email`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_user_by_email` (IN `emailIn` VARCHAR(100))   BEGIN
+  SELECT id, name, email, email_verified, phone, password, xp_points,
+         loyalty_level, is_deleted, deleted_at, created_at, updated_at
+  FROM users
+  WHERE email = emailIn AND is_deleted = FALSE;
+END$$
+
+DROP PROCEDURE IF EXISTS `get_user_by_id`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_user_by_id` (IN `idIn` INT)   SELECT id, name, email, email_verified, phone, password, xp_points,
+       loyalty_level, is_deleted, deleted_at, created_at, updated_at
+FROM users
+WHERE id = idIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `get_vehicle_by_id`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_vehicle_by_id` (IN `idIn` INT(11))   SELECT id, user_id, brand, license_plate, vehicle_type,is_deleted, deleted_at, created_at, updated_at
+  FROM vehicles
+WHERE  id = idIn and is_deleted = false$$
+
+DROP PROCEDURE IF EXISTS `get_vehicle_by_user`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_vehicle_by_user` (IN `user_idIn` INT(11))   SELECT id, user_id, brand, license_plate, vehicle_type,is_deleted, deleted_at, created_at, updated_at
+  FROM vehicles
+WHERE  user_id = user_idIn and is_deleted = 0$$
+
+DROP PROCEDURE IF EXISTS `get_worker_by_email`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_worker_by_email` (IN `emailIn` VARCHAR(100))   SELECT id, first_name, last_name, phone, email, password, work_start, work_end,
+       is_deleted, deleted_at, created_at, updated_at
+FROM workers
+WHERE email = emailIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `get_worker_by_id`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `get_worker_by_id` (IN `idIn` INT(11))   SELECT id, first_name, last_name, phone, email, password, work_start, work_end,
+       is_deleted, deleted_at, created_at, updated_at
+FROM workers
+WHERE id = idIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `hard_delete_user`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `hard_delete_user` (IN `idIn` INT)   BEGIN
+    DELETE FROM auth_tokens WHERE user_id = idIn;
+    DELETE FROM users WHERE id = idIn;
+END$$
+
+DROP PROCEDURE IF EXISTS `invalidate_email_verification_tokens`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `invalidate_email_verification_tokens` (IN `userIdIn` INT, IN `nowIn` DATETIME)   BEGIN
+    UPDATE auth_tokens
+    SET used_at = nowIn
+    WHERE user_id = userIdIn
+      AND type = 'emailVerification'
+      AND used_at IS NULL;
+END$$
+
+DROP PROCEDURE IF EXISTS `invalidate_password_reset_tokens`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `invalidate_password_reset_tokens` (IN `userIdIn` INT, IN `nowIn` DATETIME)   BEGIN
+    UPDATE auth_tokens
+    SET used_at = nowIn
+    WHERE user_id = userIdIn
+      AND type = 'passwordReset'
+      AND used_at IS NULL;
+END$$
+
+DROP PROCEDURE IF EXISTS `is_closed_days`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `is_closed_days` (IN `ClosedDateIn` DATE)   SELECT closed_date FROM closed_days WHERE closed_date = ClosedDateIn$$
+
+DROP PROCEDURE IF EXISTS `mark_email_verified`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `mark_email_verified` (IN `idIn` INT)   UPDATE users SET email_verified = 1 WHERE id = idIn$$
+
+DROP PROCEDURE IF EXISTS `mark_token_used`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `mark_token_used` (IN `idIn` INT, IN `nowIn` DATETIME)   BEGIN
+    UPDATE auth_tokens SET used_at = nowIn WHERE id = idIn AND used_at IS NULL;
+    SELECT ROW_COUNT();
+END$$
+
+DROP PROCEDURE IF EXISTS `permanent_remove_deleted_users`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `permanent_remove_deleted_users` (IN `cutoffIn` DATETIME)   BEGIN
+    -- tokens first: auth_tokens has an FK to users
+    DELETE FROM auth_tokens
+    WHERE user_id IN (
+        SELECT id FROM (
+            SELECT u.id FROM users u
+            WHERE u.is_deleted = 1
+              AND u.deleted_at < cutoffIn
+              AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.user_id = u.id)
+        ) AS removable
+    );
+
+    -- vehicles go with the user (ON DELETE CASCADE)
+    DELETE FROM users
+    WHERE is_deleted = 1
+      AND deleted_at < cutoffIn
+      AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.user_id = users.id);
+
+    SELECT ROW_COUNT() AS removed;
+END$$
+
+DROP PROCEDURE IF EXISTS `purge_expired_tokens`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `purge_expired_tokens` (IN `cutoffIn` DATETIME)   DELETE FROM auth_tokens WHERE expires_at < cutoffIn$$
+
+DROP PROCEDURE IF EXISTS `reactivate_service`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `reactivate_service` (IN `idIn` INT(11))   UPDATE services
+set active = True
+WHERE id = idIn AND active = False$$
+
+DROP PROCEDURE IF EXISTS `revoke_session`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `revoke_session` (IN `tokenHashIn` VARCHAR(255), IN `nowIn` DATETIME)   UPDATE auth_tokens
+SET used_at = nowIn
+WHERE token_hash = tokenHashIn AND type = 'session' AND used_at IS NULL$$
+
+DROP PROCEDURE IF EXISTS `revoke_user_sessions`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `revoke_user_sessions` (IN `userIdIn` INT, IN `nowIn` DATETIME)   BEGIN
+    UPDATE auth_tokens
+    SET used_at = nowIn
+    WHERE user_id = userIdIn
+      AND type = 'session'
+      AND used_at IS NULL;
+END$$
+
+DROP PROCEDURE IF EXISTS `revoke_worker_sessions`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `revoke_worker_sessions` (IN `workerIdIn` INT(11), IN `nowIn` DATETIME)   UPDATE auth_tokens
+SET used_at = nowIn
+WHERE worker_id = workerIdIn AND type = 'session' AND used_at IS NULL$$
+
+DROP PROCEDURE IF EXISTS `update_service`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_service` (IN `idIn` INT, IN `nameIn` VARCHAR(100), IN `descriptionIn` TEXT, IN `priceIn` INT, IN `durationMinutesIn` INT)   BEGIN
+  UPDATE services
+  SET name = nameIn, description = descriptionIn,
+      price = priceIn, duration_minutes = durationMinutesIn
+  WHERE id = idIn AND active = TRUE;
+END$$
+
+DROP PROCEDURE IF EXISTS `update_shop_hours`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_shop_hours` (IN `openingIn` TIME, IN `closingIn` TIME)   UPDATE shop_hours SET opening_time = openingIn, closing_time = closingIn WHERE id = 1$$
+
+DROP PROCEDURE IF EXISTS `update_user`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_user` (IN `idIn` INT(11), IN `nameIn` VARCHAR(50), IN `emailIn` VARCHAR(100), IN `phoneIn` VARCHAR(20))   UPDATE users
+SET name = nameIn,
+    email_verified = IF(email = emailIn, email_verified, 0),
+    email = emailIn,
+    phone = phoneIn
+WHERE id = idIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `update_user_password`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_user_password` (IN `idIn` INT, IN `passwordIn` VARCHAR(255))   BEGIN
+    UPDATE users SET password = passwordIn WHERE id = idIn AND is_deleted = FALSE;
+END$$
+
+DROP PROCEDURE IF EXISTS `update_user_registration`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_user_registration` (IN `idIn` INT, IN `nameIn` VARCHAR(50), IN `phoneIn` VARCHAR(20), IN `passwordIn` VARCHAR(255))   UPDATE users
+    SET name = nameIn,
+        phone = phoneIn,
+        password = passwordIn
+    WHERE id = idIn$$
+
+DROP PROCEDURE IF EXISTS `update_vehicle`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_vehicle` (IN `idIn` INT(11), IN `brandIn` VARCHAR(100), IN `license_plateIn` VARCHAR(20), IN `vehicle_typeIn` VARCHAR(100))   BEGIN
+UPDATE vehicles
+ SET license_plate = license_plateIn, vehicle_type = vehicle_typeIn,brand = brandIn
+WHERE id = idIn AND is_deleted = false;
+END$$
+
+DROP PROCEDURE IF EXISTS `update_worker`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_worker` (IN `idIn` INT(11), IN `firstNameIn` VARCHAR(50), IN `lastNameIn` VARCHAR(50), IN `phoneIn` VARCHAR(20), IN `emailIn` VARCHAR(100), IN `workStartIn` TIME, IN `workEndIn` TIME)   UPDATE workers
+SET first_name = firstNameIn,
+    last_name = lastNameIn,
+    phone = phoneIn,
+    email = emailIn,
+    work_start = workStartIn,
+    work_end = workEndIn
+WHERE id = idIn AND is_deleted = FALSE$$
+
+DROP PROCEDURE IF EXISTS `update_worker_password`$$
+CREATE DEFINER=`root`@`localhost` PROCEDURE `update_worker_password` (IN `idIn` INT(11), IN `passwordIn` VARCHAR(255))   UPDATE workers SET password = passwordIn WHERE id = idIn AND is_deleted = FALSE$$
+
+DELIMITER ;
 
 -- --------------------------------------------------------
 
