@@ -3,9 +3,11 @@ package com.cleanride.cleanride.service;
 import com.cleanride.cleanride.dto.request.CreateAppointmentRequest;
 import com.cleanride.cleanride.dto.response.*;
 import com.cleanride.cleanride.entity.Appointments;
+import com.cleanride.cleanride.entity.Services;
 import com.cleanride.cleanride.entity.Vehicle;
 import com.cleanride.cleanride.entity.Worker;
 import com.cleanride.cleanride.repository.AppointmentRepository;
+import com.cleanride.cleanride.repository.ServiceRepository;
 import com.cleanride.cleanride.repository.VehicleRepository;
 import com.cleanride.cleanride.repository.WorkerRepository;
 import com.cleanride.cleanride.repository.WorkerTimeOffRepository;
@@ -40,6 +42,7 @@ public class AppointmentService {
     private final WorkerRepository workerRepository;
     private final WorkerTimeOffRepository workerTimeOffRepository;
     private final ServiceService serviceService;
+    private final ServiceRepository serviceRepository;
     private final ShopHoursService shopHoursService;
     private final UserService userService;
 
@@ -142,7 +145,7 @@ public class AppointmentService {
             serviceItems.add(item);
         }
 
-        return toResponseDto(saved, chosenWorker, vehicle, serviceItems);
+        return toResponseDto(saved, chosenWorker.getFirstName(), vehicle.getLicensePlate(), serviceItems);
     }
     public List<AppointmentResponse> getAppointmentByUser(Integer userId) {
         userService.getById(userId);
@@ -154,7 +157,12 @@ public class AppointmentService {
 
     public AppointmentResponse getAppointmentForCaller(Integer id, AuthPrincipal caller) {
         Appointments appointments = findAppointment(id);
-        if (!caller.isAdmin() && !appointments.getUserId().equals(caller.id())) {
+
+
+        boolean isAdmin = caller.isAdmin();
+        boolean isOwner = caller.isCustomer() && appointments.getUserId().equals(caller.id());
+
+        if (!isAdmin && !isOwner) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment nem található");
         }
         return toResponseDto(appointments);
@@ -406,21 +414,24 @@ public class AppointmentService {
     }
     private AppointmentResponse toResponseDto(Appointments appointment) {
 
+        //FONTOS!!!! A régi foglalásoknak meg kell maradniuk akkor is, ha a munkatársat,
+        // az autót vagy a szolgáltatást azóta törölték. Ilyenkor tartalék szöveg kerül a helyükre.
+
         // munkatárs betöltése
+        String workerFirstName = "Törölt munkatárs";
         Optional<Worker> foundWorker = workerRepository.getWorkerById(appointment.getWorkerId());
-        if (foundWorker.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Munkatárs nem található");
+        if (foundWorker.isPresent()) {
+            workerFirstName = foundWorker.get().getFirstName();
         }
-        Worker worker = foundWorker.get();
 
         // jármű betöltése
+        String licensePlate = "Törölt jármű";
         Optional<Vehicle> foundVehicle = vehicleRepository.getVehicleById(appointment.getVehicleId());
-        if (foundVehicle.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Jármű nem található");
+        if (foundVehicle.isPresent()) {
+            licensePlate = foundVehicle.get().getLicensePlate();
         }
-        Vehicle vehicle = foundVehicle.get();
 
-        // szolgáltatások: az id-ből és az árból
+        // szolgáltatások: az id-ből és a foglaláskor mentett árból
         List<Object[]> rows = appointmentRepository.getServiceRowsByAppointmentId(appointment.getId());
         List<AppointmentServiceItemResponse> serviceItems = new ArrayList<>();
 
@@ -428,19 +439,25 @@ public class AppointmentService {
             Integer serviceId = ((Number) row[0]).intValue();
             Integer price = ((Number) row[1]).intValue();
 
-            ServiceResponse service = serviceService.getServiceById(serviceId);
+            // getServiceByIdAll az inaktív szolgáltatást is megtalálja
+            String serviceName = "Törölt szolgáltatás";
+            Optional<Services> foundService = serviceRepository.getServiceByIdAll(serviceId);
+            if (foundService.isPresent()) {
+                serviceName = foundService.get().getName();
+            }
 
             AppointmentServiceItemResponse item = AppointmentServiceItemResponse.builder()
-                    .name(service.getName())
+                    .name(serviceName)
                     .price(price)
                     .build();
             serviceItems.add(item);
         }
 
-        return toResponseDto(appointment, worker, vehicle, serviceItems);
+        return toResponseDto(appointment, workerFirstName, licensePlate, serviceItems);
     }
-    private AppointmentResponse toResponseDto(Appointments saved, Worker worker,
-                                              Vehicle vehicle,
+
+    private AppointmentResponse toResponseDto(Appointments saved, String workerFirstName,
+                                              String vehicleLicensePlate,
                                               List<AppointmentServiceItemResponse> serviceItems) {
 
         return AppointmentResponse.builder()
@@ -450,8 +467,8 @@ public class AppointmentService {
                 .status(saved.getStatus())
                 .totalPrice(saved.getTotalPrice())
                 .notes(saved.getNotes())
-                .workerFirstName(worker.getFirstName())
-                .vehicleLicensePlate(vehicle.getLicensePlate())
+                .workerFirstName(workerFirstName)
+                .vehicleLicensePlate(vehicleLicensePlate)
                 .services(serviceItems)
                 .build();
     }
