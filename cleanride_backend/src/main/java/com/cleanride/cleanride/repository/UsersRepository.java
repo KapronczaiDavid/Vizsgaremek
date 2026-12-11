@@ -8,6 +8,7 @@ import jakarta.persistence.StoredProcedureQuery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -97,6 +98,66 @@ public class    UsersRepository {
         entityManager.clear();
     }
 
+    public Optional<Users> getUserByPhone(String phone) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("exists_by_user_phone", Users.class);
+        query.registerStoredProcedureParameter(1, String.class, ParameterMode.IN);
+        query.setParameter(1, phone);
+        List<Users> result = query.getResultList();
+        return result.stream().findFirst();
+    }
+
+    public void updateRegistrationData(Integer id, String name, String phone, String passwordHash) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("update_user_registration");
+
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(2, String.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(3, String.class, ParameterMode.IN);
+        query.registerStoredProcedureParameter(4, String.class, ParameterMode.IN);
+
+        query.setParameter(1, id);
+        query.setParameter(2, name);
+        query.setParameter(3, phone);
+        query.setParameter(4, passwordHash);
+
+        query.execute();
+        entityManager.clear();
+    }
+
+    public void hardDeleteUser(Integer id) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("hard_delete_user");
+
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.setParameter(1, id);
+
+        query.execute();
+        entityManager.clear();
+    }
+
+    public int countVehicles(Integer userId) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("count_vehicles_by_user");
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.setParameter(1, userId);
+
+        List<?> rows = query.getResultList();
+        Number total = (Number) rows.getFirst();
+        return total.intValue();
+    }
+
+    public int countAppointments(Integer userId) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("count_appointments_by_user");
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.setParameter(1, userId);
+
+        List<?> rows = query.getResultList();
+        Number total = (Number) rows.getFirst();
+        return total.intValue();
+    }
+
     public void markEmailVerified(Integer id) {
         StoredProcedureQuery query =
                 entityManager.createStoredProcedureQuery("mark_email_verified");
@@ -128,5 +189,15 @@ public class    UsersRepository {
 
         query.execute();
         entityManager.clear();
+    }
+    public int permanentRemoveDeletedUsers(LocalDateTime cutoff) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("permanent_remove_deleted_users");
+        query.registerStoredProcedureParameter(1, LocalDateTime.class, ParameterMode.IN);
+        query.setParameter(1, cutoff);
+
+        List<?> rows = query.getResultList();
+        Number removed = (Number) rows.getFirst();
+        return removed.intValue();
     }
 }

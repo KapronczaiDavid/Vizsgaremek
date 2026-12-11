@@ -14,14 +14,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class UserService {
 
     private final UsersRepository userRepository;
+    private static final int DELETED_USER_GRACE_DAYS = 90;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final AuthTokenService authTokenService;
@@ -30,24 +34,105 @@ public class UserService {
 
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Ez az email cím már foglalt: " + request.getEmail());
-        }
-        if (userRepository.existsByPhone(request.getPhone())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Ez a telefonszám már foglalt: " + request.getPhone());
+        String email = request.getEmail();
+        String phone = request.getPhone();
+
+        Optional<Users> foundByEmail = userRepository.getUserByEmail(email);
+        Optional<Users> foundByPhone = userRepository.getUserByPhone(phone);
+
+        // 1. lépés: a telefonszámot egy MÁSIK fiók foglalja?
+        if (foundByPhone.isPresent()) {
+            Users phoneHolder = foundByPhone.get();
+
+            // ha ugyanaz a fiók foglalja az emailt és a telefonszámot is,
+            // akkor nincs "másik fiók", a 2. lépés kezeli
+            boolean sameAccount = false;
+            if (foundByEmail.isPresent()) {
+                Users emailHolder = foundByEmail.get();
+                if (emailHolder.getId().equals(phoneHolder.getId())) {
+                    sameAccount = true;
+                }
+            }
+
+            if (!sameAccount) {
+                freePhoneNumber(phoneHolder, phone);
+            }
         }
 
-        Users saved = userRepository.createUser(
-                request.getName(),
-                request.getEmail(),
-                request.getPhone(),
-                passwordEncoder.encode(request.getPassword()));
+        // 2. lépés: az email már létezik
+        if (foundByEmail.isPresent()) {
+            return takeOverUnverifiedAccount(foundByEmail.get(), request);
+        }
+
+        // 3. lépés: teljesen új fiók
+        String passwordHash = passwordEncoder.encode(request.getPassword());
+        Users saved = userRepository.createUser(request.getName(), email, phone, passwordHash);
 
         emailVerificationService.sendInitialCode(saved);
 
         return toResponseDto(saved);
+    }
+
+    /**
+     * Felszabadítja a telefonszámot, ha egy megerősítetlen, soha nem használt fiók foglalja.
+     * Minden más esetben 409-et ad.
+     */
+    private void freePhoneNumber(Users phoneHolder, String phone) {
+        boolean canBeReplaced = isUnusedUnverifiedAccount(phoneHolder);
+        if (!canBeReplaced) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ez a telefonszám már foglalt: " + phone);
+        }
+
+        userRepository.hardDeleteUser(phoneHolder.getId());
+    }
+
+    /**
+     * Megerősítetlen, soha nem használt fiók újraregisztrálása:
+     * átírja az adatokat és új kódot küld. Minden más esetben 409-et ad.
+     */
+    private UserResponse takeOverUnverifiedAccount(Users oldUser, CreateUserRequest request) {
+        boolean canBeReplaced = isUnusedUnverifiedAccount(oldUser);
+        if (!canBeReplaced) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ez az email cím már foglalt: " + request.getEmail());
+        }
+
+        String newPasswordHash = passwordEncoder.encode(request.getPassword());
+        userRepository.updateRegistrationData(
+                oldUser.getId(),
+                request.getName(),
+                request.getPhone(),
+                newPasswordHash);
+
+        // a resend betartja a várakozási időt és az óránkénti korlátot is
+        emailVerificationService.resend(request.getEmail());
+
+        Users updatedUser = findActiveUser(oldUser.getId());
+        return toResponseDto(updatedUser);
+    }
+
+    /**
+     * Igaz, ha a fiók email címe nincs megerősítve, és a felhasználónak
+     * még nincs autója és foglalása sem. Csak ilyen fiókot szabad felülírni vagy törölni.
+     */
+    private boolean isUnusedUnverifiedAccount(Users user) {
+        boolean verified = Boolean.TRUE.equals(user.getEmailVerified());
+        if (verified) {
+            return false;
+        }
+
+        int vehicleCount = userRepository.countVehicles(user.getId());
+        if (vehicleCount > 0) {
+            return false;
+        }
+
+        int appointmentCount = userRepository.countAppointments(user.getId());
+        if (appointmentCount > 0) {
+            return false;
+        }
+
+        return true;
     }
 
     public List<UserResponse> getAll() {
@@ -78,7 +163,11 @@ public class UserService {
         authTokenService.saveSession(token, user.getId(), null);
         return toResponseDto(user, token);
     }
-
+    @Transactional
+    public int permanentRemoveDeletedUsers() {
+        return userRepository.permanentRemoveDeletedUsers(
+                LocalDateTime.now(ZoneOffset.UTC).minusDays(DELETED_USER_GRACE_DAYS));
+    }
     @Transactional
     public UserResponse updateUser(Integer id, UpdateUserRequest request) {
         Users user = findActiveUser(id);
