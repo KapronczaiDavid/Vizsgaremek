@@ -154,6 +154,11 @@ public class AppointmentService {
                 .map(this::toResponseDto)
                 .toList();
     }
+    public List<AppointmentResponse> getAppointmentByWorker(Integer workerId) {
+        return appointmentRepository.getAppointmentByWorker(workerId).stream()
+                .map(this::toResponseDto)
+                .toList();
+    }
 
     public AppointmentResponse getAppointmentForCaller(Integer id, AuthPrincipal caller) {
         Appointments appointments = findAppointment(id);
@@ -161,11 +166,11 @@ public class AppointmentService {
 
         boolean isAdmin = caller.isAdmin();
         boolean isOwner = caller.isCustomer() && appointments.getUserId().equals(caller.id());
+        boolean isAssignedWorker = caller.isWorker() && appointments.getWorkerId().equals(caller.id());
 
-        if (!isAdmin && !isOwner) {
+        if (!isAdmin && !isOwner && !isAssignedWorker) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment nem található");
         }
-        return toResponseDto(appointments);
     }
 
     private AppointmentResponse getAppointmentById(Integer id) {

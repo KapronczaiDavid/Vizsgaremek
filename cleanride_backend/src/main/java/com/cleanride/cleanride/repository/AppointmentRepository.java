@@ -57,6 +57,15 @@ public class AppointmentRepository {
         List<Appointments> result = query.getResultList();
         return result.getFirst();
     }
+    public List<Appointments> getAppointmentByWorker(Integer workerId) {
+        StoredProcedureQuery query =
+                entityManager.createStoredProcedureQuery("get_appointment_by_worker", Appointments.class);
+
+        query.registerStoredProcedureParameter(1, Integer.class, ParameterMode.IN);
+        query.setParameter(1, workerId);
+
+        return query.getResultList();
+    }
     public void addAppointmentSlot(Integer appointmentId, Integer workerId,
                                       Integer vehicleId, LocalDate date, LocalTime slotStart
                                       ) {

@@ -60,7 +60,12 @@ public class SecurityConfig {
                         // admin area
                         .requestMatchers("/api/admins/**").hasRole("ADMIN")
                         .requestMatchers("/api/users/**").hasRole("ADMIN")
+                        //workers own appointment
+                        .requestMatchers("/api/workers/me/**").hasRole("WORKER")
+                        //admin again
                         .requestMatchers("/api/workers/**").hasRole("ADMIN")
+                        .requestMatchers("/api/workers/**").hasRole("ADMIN")
+
                         // customer area ("/api/me/**" also matches "/api/me")
                         .requestMatchers("/api/me", "/api/me/**").hasRole("CUSTOMER")
                         // vehicles by id: customers (ownership checked in the service) and admins read

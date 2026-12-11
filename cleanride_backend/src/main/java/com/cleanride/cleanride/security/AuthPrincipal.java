@@ -9,4 +9,6 @@ public record AuthPrincipal(Integer id, String role) {
     public boolean isCustomer() {
         return "CUSTOMER".equals(role);
     }
+
+    public boolean isWorker() {return "WORKER".equals(role);}
 }
